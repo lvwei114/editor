@@ -1,4 +1,6 @@
 {
+  "selection.lookup": "查詞",
+  "selection.lookupInvalid": "請選擇不超過 256 個字元的詞或片語。",
   "action.add": "添加",
   "action.cancel": "取消",
   "action.closeShortcut": "關閉 (Esc)",

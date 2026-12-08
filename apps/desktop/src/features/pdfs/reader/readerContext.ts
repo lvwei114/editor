@@ -57,6 +57,7 @@ export interface ReaderContextValue {
   noteSelection: () => void;
   cardSelection: () => void;
   askSelection: () => void;
+  lookupSelection?: () => void;
   quickAskSelection: (action: QuickAiTextAction) => void;
   copySelection: () => void;
   /** 宿主是白板或右侧开着 WhiteboardDock 时为 true：工具条多「放到白板 / 直落右侧白板」 */

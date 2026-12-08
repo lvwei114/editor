@@ -6,3 +6,6 @@ tests/fixtures/plugins/releases/** -text
 tests/fixtures/plugins/sources/** -text
 
 apps/desktop/src/importers/__tests__/fixtures/upstream/** -text
+
+apps/desktop/build/dictionaries/* -text
+*.brpack binary

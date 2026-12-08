@@ -12,6 +12,7 @@ import { pdfText, pdfValue, usePdfI18n } from "../../i18n";
 import { useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
+  BookOpen,
   Check,
   ChevronDown,
   Copy,
@@ -54,6 +55,7 @@ interface FloatToolbarProps {
   onNote?: () => void;
   onToCard?: () => void;
   onAsk?: () => void;
+  onLookup?: () => void;
   onQuickAsk?: (action: QuickAiAction) => void;
   onCopy?: () => void;
   onDelete?: () => void;
@@ -298,6 +300,7 @@ export function FloatToolbar({
   onNote,
   onToCard,
   onAsk,
+  onLookup,
   onQuickAsk,
   onCopy,
   onDelete,
@@ -423,6 +426,13 @@ export function FloatToolbar({
             {sendToBoardLabel ?? pdfText("board.send")}
           </ToolButton>
         </span>
+      )}
+      {onLookup && (
+        <ToolButton
+          label={pdfText("selection.lookup")}
+          icon={<BookOpen {...ICON} />}
+          onClick={onLookup}
+        />
       )}
       {(canAsk || onQuickAsk) && (
         <AskAiMenu

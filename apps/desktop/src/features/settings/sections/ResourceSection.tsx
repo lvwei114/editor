@@ -1,3 +1,5 @@
+import { LocalDictionaryGroup } from "./LocalDictionaryGroup";
+import { isElectron } from "@/electron";
 import { storageTranslator, useStorageI18n } from "../storage/i18n";
 import { produce } from "immer";
 import { Info } from "lucide-react";
@@ -75,6 +77,7 @@ export function ResourceSection() {
           />
         </SettingRow>
       </SettingsGroup>
+      {isElectron && <LocalDictionaryGroup />}
       <SettingsNote icon={<Info size={14} />}>
         {storageTranslator.t("destination.note")}
       </SettingsNote>

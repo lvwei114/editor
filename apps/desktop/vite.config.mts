@@ -151,6 +151,8 @@ export default defineConfig(({ mode, command }) => {
             "publish-generator-worker": "src-electron/main/workers/publish-generator.worker.ts",
             "whiteboard-compact-worker": "src-electron/main/workers/whiteboard-compact.worker.ts",
             "whiteboard-append-worker": "src-electron/main/workers/whiteboard-append.worker.ts",
+            "dictionary-csv-worker": "src-electron/main/workers/dictionary-csv.worker.ts",
+            "local-dictionary-worker": "src-electron/main/workers/local-dictionary.worker.ts",
             // 知识地图离线计算（向量近邻 + 主题划分 + 布局）跑在 worker_threads 里（modules/knowledge-map-builder）
             "knowledge-map-worker": "src-electron/main/workers/knowledge-map.worker.ts",
             "topic-insights-candidate-worker":
@@ -178,6 +180,11 @@ export default defineConfig(({ mode, command }) => {
               // 主进程共用桌面入口的 pi-ai，避免不同 peer 实例重复进入同一 bundle。
               dedupe: ["@earendil-works/pi-ai"],
               alias: {
+                // js-mdict 的可选 LZO 解码器另有 GPL 声明，不进入桌面产物。
+                "./lzo1x-wrapper.js": path.resolve(
+                  __dirname,
+                  "src-electron/main/modules/local-dictionary/unsupported-lzo.ts"
+                ),
                 "@": path.resolve(__dirname, "src"),
                 "@tau/contracts": path.resolve(__dirname, "../../packages/contracts"),
                 "@tau/rpc": path.resolve(__dirname, "../../packages/rpc"),

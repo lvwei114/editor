@@ -1,6 +1,7 @@
 import { InitLayer, ModuleConfig } from "./types";
 
 // 导入所有模块
+import { registerLocalDictionary } from "../modules/local-dictionary";
 import loggerModule from "../modules/logger";
 import settingModule from "../modules/setting";
 import resourceModule from "../modules/resource";
@@ -109,6 +110,12 @@ export const MODULE_CONFIGS: ModuleConfig[] = [
     init: () => resourceModule.init(),
   },
   // === BACKGROUND 层：后台启动核心服务 ===
+  {
+    name: "local-dictionary",
+    layer: InitLayer.BACKGROUND,
+    dependencies: [],
+    init: registerLocalDictionary,
+  },
   {
     name: "plugin-backend",
     layer: InitLayer.BACKGROUND,

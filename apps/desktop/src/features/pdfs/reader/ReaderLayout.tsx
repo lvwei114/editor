@@ -55,6 +55,8 @@ import { getPdfOutline, openExternal, searchPdfContent, showInFolder } from "@/c
 import { EntityPicker } from "@/components/EntityPicker";
 import { useFindOwner } from "@/components/GlobalFindBar/findOwner";
 import InsertNoteToTreeModal from "@/components/InsertNoteToTreeModal";
+import { DictionaryDrawer } from "@/components/LocalDictionary/DictionaryDrawer";
+import { isElectron } from "@/electron";
 import { openWebInDock } from "@/features/web/openInDock";
 import { useOverlayDismiss } from "@/page/PageProvider";
 import { useCurrentDockTarget } from "@/services/active-dock-target";
@@ -336,6 +338,7 @@ export function ReaderLayout({
   const engineAnnotations = useAnnotationList();
   const selection = useSelection();
   const hasSelection = useSelectionState(state => state.hasSelection);
+  const [dictionaryWord, setDictionaryWord] = useState<string | null>(null);
   const renderCap = useRender();
   const [snapshot, setSnapshot] = useState<ReaderSnapshot | null>(null);
   const [handTool, setHandTool] = useState(false);
@@ -1207,6 +1210,25 @@ export function ReaderLayout({
         selection.clear();
       });
     },
+    lookupSelection: isElectron
+      ? () => {
+          const range = selection.getSnapshot().range;
+          const signal = sessionRef.current?.signal;
+          if (!range || !signal) return;
+          const rangeKey = JSON.stringify(range);
+          void readSelectedText().then(word => {
+            if (signal.aborted || JSON.stringify(selection.getSnapshot().range) !== rangeKey)
+              return;
+            if (!word || word.length > 256) {
+              toast.info(pdfText("selection.lookupInvalid"));
+              return;
+            }
+            setDictionaryWord(word);
+            selection.clear();
+            setOverlay(null);
+          });
+        }
+      : undefined,
     quickAskSelection: (action: QuickAiTextAction) => {
       const snap = structuredClone(selection.getSnapshot());
       const firstEntry = snap.pages.find(entry => entry.segments.length > 0);
@@ -2039,6 +2061,7 @@ export function ReaderLayout({
                             onToCard={readerValue.cardSelection}
                             insertToDocLabel={readerValue.insertToDocLabel}
                             onInsertToDoc={readerValue.insertSelectionToDoc}
+                            onLookup={readerValue.lookupSelection}
                             onAsk={readerValue.askSelection}
                             onQuickAsk={action =>
                               readerValue.quickAskSelection(action as QuickAiTextAction)
@@ -2337,6 +2360,13 @@ export function ReaderLayout({
           )}
         </div>
       </div>
+      {isElectron && (
+        <DictionaryDrawer
+          word={dictionaryWord}
+          onWord={setDictionaryWord}
+          onClose={() => setDictionaryWord(null)}
+        />
+      )}
       <PdfExportDialog
         databaseName={mainDbName}
         open={exportDialog.open}

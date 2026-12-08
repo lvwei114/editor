@@ -32,6 +32,10 @@ directories:
   output: release/
   buildResources: build
 
+extraResources:
+  - from: build/dictionaries
+    to: dictionaries
+
 files:
   - "dist/**/*"
   - "dist-electron/**/*"
@@ -39,6 +43,7 @@ files:
   - "!dist-electron/**/*.map"
   - "package.json"
   - "build/**/*"
+  - "!build/dictionaries/**/*"
   - "!build/bundled-plugins/**/*"
   - "!build/publish-template.zip"
   - "!build/bin/darwin/Tau Speech Helper.app/**/*"

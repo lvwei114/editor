@@ -14,6 +14,9 @@ import { aboutTranslator, useAboutI18n } from "../about/i18n";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, RefreshCw, RotateCw } from "lucide-react";
 import { SettingRow, Button, Panel, Switch } from "@tau/ui";
+import ecdictLicense from "../../../../build/licenses/ecdict.txt?raw";
+import biologyLicense from "../../../../build/licenses/naer-life-sciences.txt?raw";
+import dictionaryLicense from "../../../../build/licenses/local-dictionary.txt?raw";
 import logo from "@/assets/logo.png";
 import useSettingStore from "@/stores/useSettingStore";
 import { useUpdateStore, type UpdateStatus } from "@/stores/useUpdateStore";
@@ -176,6 +179,14 @@ export function AboutSection() {
       </SettingsGroup>
 
       <SettingsGroup title={aboutTranslator.t("more")}>
+        <details className="text-tau-meta text-ink-2 px-3 py-2">
+          <summary className="text-ink-1 cursor-pointer">
+            {aboutTranslator.t("links.dictionaryLicenses")}
+          </summary>
+          <pre className="mt-2 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">
+            {[ecdictLicense, biologyLicense, dictionaryLicense].join("\n\n")}
+          </pre>
+        </details>
         {APP_LINKS.map(link => (
           <SettingRow
             key={link.url}

@@ -1,4 +1,6 @@
 {
+  "selection.lookup": "查词",
+  "selection.lookupInvalid": "请选择不超过 256 个字符的词或短语。",
   "reader.hideLeft": "收起左面板",
   "reader.showLeft": "打开左面板",
   "reader.leftPanel": "左面板",

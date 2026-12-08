@@ -29,6 +29,8 @@ IMMEDIATE（窗口显示前）/ BACKGROUND（窗口显示后并行）。所有�
 
 「性能与兼容性」中的硬件加速默认开启，由 `setting` 模块提供读写接口；`hardware-acceleration` 服务将偏好保存在本机 `userData/hardware-acceleration.json`，不随资料库同步。入口在 Electron ready 前同步读取偏好并应用，运行中修改仅影响下一次启动；是否需要重启按保存值与本次启动偏好的差异返回。保存失败保留原有偏好；读取失败记录告警并使用默认值。
 
+**本地词典**：BACKGROUND 模块 `local-dictionary` 通过 `status/configure/lookup/audio` 命令服务设置与 PDF 选区。ECDICT 与国家教育研究院生命科学术语默认为内置资源（开发时 `build/dictionaries`，打包后 `resources/dictionaries`）。主进程对话框可为任一内置来源选择覆盖 CSV，也可选择自备 MDX 和配套 MDD；`userData/local-dictionary.json` 只保存自选路径。清除 CSV 覆盖即恢复内置，不写入或删除词表文件。各来源首次访问时独立启动 worker；内置 ECDICT 只读取块目录，二分定位并解压候选词所在的 Brotli 块，最多缓存一块；内置术语与自选 CSV 流式扫描词头，只保留词头与原始字节范围，查询才读取命中的记录；MDX 索引词头并按需读取记录块。文件变更只使对应来源的索引失效；查询按来源返回状态，一处读取失败不屏蔽其他结果。CSV 结果以纯文本展示；MDX 词条 HTML 在 worker 重建展示标签、只读取同目录的 CSS，渲染端使用禁止脚本与外部请求的 sandbox iframe。交叉引用和发音由宿主接管，旧词条不能请求新词典的发音。
+
 **索引候选读者与维护**：知识洞察候选任务的串行调度器持有独立只读索引连接；关闭索引、同步下载对账和退出通过候选读屏障取消在途/排队任务，等待实际读线程退出后再继续维护。异步索引关闭只移除原连接的登记，不删除等待期间重开的连接。算法与编排边界见 [今日页功能](./home-features.md)。
 
 **性能诊断**：BACKGROUND 模块 `perf-monitor` 汇聚有界时间线、操作与阶段、统一 CPU/内存采样，异常时自动固定前后片段并在本机留档。「导出性能快照」和反馈共用 schemaVersion 2 协议；数据结构、采集预算、触发条件与限制以 [性能诊断](./performance.md) 为准。

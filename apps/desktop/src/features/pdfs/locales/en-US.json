@@ -1,4 +1,6 @@
 {
+  "selection.lookup": "Look up word",
+  "selection.lookupInvalid": "Select a word or phrase of up to 256 characters.",
   "reader.hideLeft": "Hide navigation",
   "reader.showLeft": "Open navigation",
   "reader.leftPanel": "Navigation",
