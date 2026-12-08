@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { macArmBuild } from "./mac-arm-build.mjs";
@@ -126,12 +127,10 @@ for (const key of electronMirrorEnvKeys) {
   delete env[key];
 }
 
-const builderBin = path.join(
-  desktopDir,
-  "node_modules",
-  ".bin",
-  process.platform === "win32" ? "electron-builder.cmd" : "electron-builder"
-);
+const require = createRequire(import.meta.url);
+const builderEntry = isMac
+  ? path.join(__dirname, "run-mac-builder.mjs")
+  : require.resolve("electron-builder/cli.js");
 
 // electron-builder 会按每个目标架构原地重编 better-sqlite3，mac 出完 x64 包后
 // node_modules 里可能留着 x64 二进制；无论打包成败都换回本机架构，保证本地 dev 可用
@@ -165,16 +164,11 @@ if (macArmBuild) {
     "never"
   );
 }
-const child = spawn(
-  isMac ? process.execPath : builderBin,
-  isMac ? [path.join(__dirname, "run-mac-builder.mjs"), ...builderArgs] : builderArgs,
-  {
-    cwd: desktopDir,
-    env,
-    shell: process.platform === "win32",
-    stdio: "inherit",
-  }
-);
+const child = spawn(process.execPath, [builderEntry, ...builderArgs], {
+  cwd: desktopDir,
+  env,
+  stdio: "inherit",
+});
 
 child.on("exit", (code, signal) => {
   restoreHostNativeModules();

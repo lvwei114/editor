@@ -293,7 +293,7 @@ function ShellLayout({ startedAt }: { startedAt: number }) {
       />
       {/* 右列整体：标题栏/内容只属于主区，侧栏整高贯通窗口（融合骨架）。
           壳层不提供全局状态栏，页面自行承载必要信息，避免无内容页底部留空条 */}
-      <div className="grid min-w-0 grid-rows-[var(--tau-titlebar-h)_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[var(--tau-titlebar-h)_minmax(0,1fr)]">
         <Titlebar />
         {/* 正文与 AI 对话辅助栏；覆盖浮层以本行为定位上下文。
             横向 clip：辅助栏收起时滑出右缘，不撑出滚动区（纵向不裁，保留卡片阴影）。

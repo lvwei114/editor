@@ -85,7 +85,7 @@ mac:
   entitlements: "build/entitlements.mac.plist"
   entitlementsInherit: "build/entitlements.mac.plist"
   icon: "build/icon.icns"
-  # Apple 芯片与 Intel 各出一套；文件名带 arch，electron-updater 按本机架构从 latest-mac.yml 挑包
+  # Apple 芯片与 Intel 各出一套，文件名带架构后缀
   target:
     - target: dmg
       arch: [x64, arm64]
@@ -120,8 +120,3 @@ mac:
 linux:
   icon: "build/icon.png"
   artifactName: "${productName}-v${version}-${platform}.${ext}"
-
-publish:
-  # electron-updater 从该地址拉取 latest*.yml 与更新包。
-  - provider: "generic"
-    url: "https://dl.taunote.app/desktop"

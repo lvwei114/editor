@@ -29,7 +29,7 @@ import { useHistoryNavigation } from "./useHistoryNavigation";
 
 export function Titlebar() {
   const { resolve, t } = useAppI18n();
-  const { navigator, state, breadcrumbs } = usePage();
+  const { navigator, state, breadcrumbs, titlebarActions } = usePage();
   const togglePalette = useSearchStore(s => s.togglePalette);
 
   useHistoryNavigation(navigator);
@@ -46,64 +46,75 @@ export function Titlebar() {
   /* 页面注册的自定义面包屑（usePageBreadcrumb）整条替换默认「label」；
      自定义内容可能可交互（如文章详情的速切器），须让出拖拽区 */
   const customCrumb = currentKey ? breadcrumbs.get(currentKey) : undefined;
+  const actions = currentKey ? titlebarActions.get(currentKey) : undefined;
   const canBack = state.back.length > 1 || expandedView;
   const canForward = state.forward.length > 0;
 
   return (
-    <header className="app-region-drag flex items-center gap-2.5 px-3.5 select-none">
-      <div className="app-region-no-drag flex items-center gap-2.5">
-        <IconButton
-          onClick={() => (expandedView ? collapseExpanded() : navigator.back())}
-          disabled={!canBack}
-          title={expandedView ? t("shell.collapseDock") : t("shell.backHint")}
-          aria-label={t("shell.back")}
-        >
-          <ArrowLeft size={17} strokeWidth={1.75} />
-        </IconButton>
-        <IconButton
-          onClick={() => navigator.forward()}
-          disabled={!canForward}
-          title={t("shell.forwardHint")}
-          aria-label={t("shell.forward")}
-        >
-          <ArrowRight size={17} strokeWidth={1.75} />
-        </IconButton>
+    <header className="app-region-drag @container flex min-w-0 overflow-hidden select-none">
+      <div className="flex w-full min-w-0 items-center gap-1 px-1.5 @[640px]:gap-2.5 @[640px]:px-3.5">
+        <div className="app-region-no-drag flex shrink-0 items-center gap-1 @[640px]:gap-2.5">
+          <IconButton
+            onClick={() => (expandedView ? collapseExpanded() : navigator.back())}
+            disabled={!canBack}
+            title={expandedView ? t("shell.collapseDock") : t("shell.backHint")}
+            aria-label={t("shell.back")}
+          >
+            <ArrowLeft size={17} strokeWidth={1.75} />
+          </IconButton>
+          <IconButton
+            onClick={() => navigator.forward()}
+            disabled={!canForward}
+            title={t("shell.forwardHint")}
+            aria-label={t("shell.forward")}
+          >
+            <ArrowRight size={17} strokeWidth={1.75} />
+          </IconButton>
+        </div>
+        {/* 自定义面包屑可能可交互（如详情页速切器），须让出拖拽区；null（加载中）回退默认 */}
+        <div className="min-w-0 flex-1 overflow-hidden">
+          {customCrumb != null ? (
+            <div className="app-region-no-drag flex w-fit max-w-full min-w-0 items-center">
+              {customCrumb}
+            </div>
+          ) : (
+            <span className="text-tau-meta text-ink-2 block truncate">{crumb}</span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap @[640px]:gap-2.5">
+          {/* 全局搜索/命令面板（Ctrl+K） */}
+          <button
+            type="button"
+            onClick={togglePalette}
+            title={t("shell.searchHint")}
+            aria-label={t("shell.search")}
+            className="app-region-no-drag bg-surface text-tau-sm text-ink-2 shadow-card hover:border-accent hover:text-ink-1 flex size-[30px] shrink-0 items-center justify-center gap-2 rounded-full border border-transparent @[640px]:w-auto @[640px]:px-3 @[880px]:pr-1"
+          >
+            <Search size={13} strokeWidth={1.75} />
+            <span className="hidden @[640px]:inline">{t("shell.search")}</span>
+            <kbd className="bg-hover text-tau-tiny text-ink-2 hidden h-5 items-center rounded-md px-1.5 font-mono @[880px]:inline-flex">
+              Ctrl K
+            </kbd>
+          </button>
+          {/* 知识地图：全局视角的入口，在内容详情里点会以当前内容为中心打开 */}
+          <KnowledgeMapToggle />
+          {/* AI 对话停靠栏开关（对话页本身在栈顶时不显示） */}
+          {currentKey !== "chat" && chatEnabled && <AssistToggle />}
+          {actions && (
+            <div className="app-region-no-drag flex shrink-0 items-center gap-1">{actions}</div>
+          )}
+          {/* 主题切换：浅色 → 深色 → 跟随系统 循环（完整外观设置在 M5 设置中心） */}
+          <ThemeToggle />
+          <div className="app-region-no-drag">
+            <SubagentAttention showRunning={!chatVisible} />
+          </div>
+          <div className="app-region-no-drag">
+            <PiTerminalAttention />
+          </div>
+          {/* Windows/Linux 三键（Mac：自绘信号灯见 Sidebar 头部） */}
+          <div className="app-region-no-drag">{isWinOrLinux && <WindowControls />}</div>
+        </div>
       </div>
-      {/* 自定义面包屑可能可交互（如详情页速切器），须让出拖拽区；null（加载中）回退默认 */}
-      {customCrumb != null ? (
-        <div className="app-region-no-drag flex min-w-0 items-center">{customCrumb}</div>
-      ) : (
-        <span className="text-tau-meta text-ink-2">{crumb}</span>
-      )}
-
-      <div className="flex-1" />
-      {/* 全局搜索/命令面板（Ctrl+K） */}
-      <button
-        type="button"
-        onClick={togglePalette}
-        title={t("shell.searchHint")}
-        className="app-region-no-drag bg-surface text-tau-sm text-ink-2 shadow-card hover:border-accent hover:text-ink-1 flex h-[30px] items-center gap-2 rounded-full border border-transparent pr-1 pl-3"
-      >
-        <Search size={13} strokeWidth={1.75} />
-        {t("shell.search")}
-        <kbd className="bg-hover text-tau-tiny text-ink-2 inline-flex h-5 items-center rounded-md px-1.5 font-mono">
-          Ctrl K
-        </kbd>
-      </button>
-      {/* 知识地图：全局视角的入口，在内容详情里点会以当前内容为中心打开 */}
-      <KnowledgeMapToggle />
-      {/* AI 对话停靠栏开关（对话页本身在栈顶时不显示） */}
-      {currentKey !== "chat" && chatEnabled && <AssistToggle />}
-      {/* 主题切换：浅色 → 深色 → 跟随系统 循环（完整外观设置在 M5 设置中心） */}
-      <ThemeToggle />
-      {/* Windows/Linux 三键（Mac：自绘信号灯见 Sidebar 头部）；拖拽区行为见 header 类 */}
-      <div className="app-region-no-drag">
-        <SubagentAttention showRunning={!chatVisible} />
-      </div>
-      <div className="app-region-no-drag">
-        <PiTerminalAttention />
-      </div>
-      <div className="app-region-no-drag">{isWinOrLinux && <WindowControls />}</div>
     </header>
   );
 }

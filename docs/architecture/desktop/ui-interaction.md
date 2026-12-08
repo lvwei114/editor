@@ -4,7 +4,7 @@
 
 ## 壳层与区域归属
 
-`AppShell` 装配侧栏、标题栏、PageHost 与右侧 `AssistDock`。页面内容在自己的纸面和滚动区内布局；标题栏面包屑由活动页通过 `usePageBreadcrumb` 提供，页面底部信息由页面自身承载。侧栏条目和设置分区分别以 `app/navigation.ts`、`features/settings/sections.tsx` 为事实源。
+`AppShell` 装配侧栏、标题栏、PageHost 与右侧 `AssistDock`。页面内容在自己的纸面和滚动区内布局；活动页通过 `usePageBreadcrumb` 提供标题栏面包屑，通过 `usePageTitlebarActions` 提供标题栏右侧操作。两个槽位均按 page key 注册，节点须用 `useMemo` 稳定化。页面底部信息由页面自身承载。侧栏条目和设置分区分别以 `app/navigation.ts`、`features/settings/sections.tsx` 为事实源。
 
 设置由壳层承载为整窗浮层，不进入 Page 栈；开闭状态归 `app/settingsStore.ts`，子页即时保存。设置打开时接管页内查找，关闭归还焦点；命令面板及设置内的子浮层仍可使用。快捷键速查同属壳层浮层（`app/shortcutsStore.ts`），由 `Mod+Shift+/` 或非输入态 `?` 唤起，与「设置 › 快捷键」共用 `features/shortcuts/registry.ts` 注册表，按当前页面自动置顶对应分组。快速待办的全局快捷键可在设置中改绑，主进程持久化本机偏好并公开注册状态；注册失败不会替换仍有效的原绑定，速查与设置读取同一实际组合。
 
