@@ -26,6 +26,7 @@ import useChatSessionStore, { MAIN_CHAT_BUCKET, bucketKeyOf } from "@/stores/use
 import { useScopedChat } from "@/hooks/useScopedChat";
 import { useChatStartConsumer } from "@/features/chat/chatStart";
 import { useChatSendConsumer } from "@/features/chat/chatSend";
+import { attachGuidedReadingSkill } from "@/features/pdfs/reading/sendReadingPrompt";
 import useTheme from "@/hooks/useTheme";
 
 import { MarkdownProvider } from "@/components/ChatSidebar/MarkdownContext";
@@ -186,14 +187,21 @@ export const RightChatPanel = memo(
       active: open,
       currentChatId: currentChat.id,
       select,
+      newChat,
       container: chatContainerRef,
     });
 
     const prepareSubmission = useMemoizedFn((content: MessageContentItem[], chat: ChatMessage) =>
-      preparePageChatSubmission(content, chat, activePageContext, attachActivePage, {
-        includeAnnotations,
-        annotationScope,
-      })
+      preparePageChatSubmission(
+        attachGuidedReadingSkill(content, chat.id),
+        chat,
+        activePageContext,
+        attachActivePage,
+        {
+          includeAnnotations,
+          annotationScope,
+        }
+      )
     );
 
     const getTurnContext = useMemoizedFn(() => {

@@ -1,0 +1,21 @@
+{
+  "name": "tau-skill-paper-reading",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@tau/plugins": "npm:@xiongtao.xt/tau-plugins@0.65.0"
+  },
+  "devDependencies": {
+    "adm-zip": "0.5.16",
+    "esbuild": "0.25.12"
+  }
+}

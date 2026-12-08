@@ -16,6 +16,9 @@ import {
   PdfImportResult,
   PdfMetaPatch,
   PdfReadingStatus,
+  PdfNote,
+  IContent,
+  ICreateContent,
 } from "@/types";
 
 export const createPdf = async (pdf: PdfCreateInput): Promise<Pdf> => {
@@ -26,6 +29,22 @@ export const createPdf = async (pdf: PdfCreateInput): Promise<Pdf> => {
 export const importPdf = async (pdf: PdfCreateInput): Promise<PdfImportResult> => {
   return await invoke("pdf:import", pdf);
 };
+
+type PdfNoteBody = Pick<ICreateContent, "content" | "contracts">;
+
+export const listPdfNotes = (pdfId: number) => invoke<PdfNote[]>("pdf-note:list", pdfId);
+export const getPdfNote = (id: number) =>
+  invoke<(PdfNote & { document: IContent | null }) | null>("pdf-note:get", id);
+export const createPdfNote = (pdfId: number, title: string, document: PdfNoteBody) =>
+  invoke<number>("pdf-note:create", pdfId, title, document);
+export const updatePdfNote = (id: number, input: { title?: string; document?: PdfNoteBody }) =>
+  invoke<void>("pdf-note:update", id, input);
+export const deletePdfNote = (id: number) => invoke<number>("pdf-note:delete", id);
+export const createReadingNotebook = (id: number) =>
+  invoke<{ projectId: number; resourceId: number; originalPath: string; resourceName: string }>(
+    "pdf:reading-notebook",
+    id
+  );
 
 export const updatePdf = async (pdf: Pdf): Promise<Pdf> => {
   return await invoke("update-pdf", pdf);

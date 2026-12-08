@@ -141,6 +141,14 @@ CREATE TABLE IF NOT EXISTS pdfs (
             doi TEXT,
             content_hash TEXT
         );
+CREATE TABLE IF NOT EXISTS pdf_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  create_time INTEGER NOT NULL,
+  update_time INTEGER NOT NULL,
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id) ON DELETE CASCADE,
+  content_id INTEGER NOT NULL REFERENCES contents(id),
+  title TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pdf_annotations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         create_time INTEGER NOT NULL,
@@ -2144,6 +2152,7 @@ CREATE INDEX IF NOT EXISTS idx_content_history_cold ON content_history_versions(
 CREATE INDEX IF NOT EXISTS idx_content_history_recent ON content_history_versions(document_id,json_extract(metadata,'$.time') DESC,version_key DESC) WHERE retired=0 AND json_extract(metadata,'$.kind')!='baseline';
 
 CREATE INDEX IF NOT EXISTS idx_diary_entries_content_id ON diary_entries(content_id);
+CREATE INDEX IF NOT EXISTS idx_pdf_notes_pdf ON pdf_notes(pdf_id);
 CREATE INDEX IF NOT EXISTS idx_pdfs_content_hash ON pdfs(content_hash) WHERE content_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_cal_recur_event ON calendar_event_recurrence(event_id);
 CREATE INDEX IF NOT EXISTS idx_cal_exc_event_date ON calendar_event_exception(event_id, occurrence_date);

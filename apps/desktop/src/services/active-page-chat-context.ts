@@ -268,13 +268,18 @@ export function preparePageChatSubmission(
   chat: ChatMessage,
   context: ActivePageChatContext | null,
   attached: boolean,
-  options: { includeAnnotations?: boolean; annotationScope?: AnnotationFilter }
+  options: {
+    includeAnnotations?: boolean;
+    annotationScope?: AnnotationFilter;
+    explicitScope?: CommandScope;
+  }
 ): ChatSubmission {
   const state = useActivePageChatContextStore.getState();
-  const pending = getPendingChatQuote(state);
+  const pending = options.explicitScope ? null : getPendingChatQuote(state);
   const source = attached ? (pending?.source ?? context) : null;
   const connection = getWindowDatabaseConnection();
   const database: CommandScope =
+    options.explicitScope ??
     pending?.database ??
     (connection && databaseKey(connection.databaseName) === databaseKey(chat.databaseName)
       ? { ...connection }

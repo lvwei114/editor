@@ -9,6 +9,7 @@ import { pdfText, pdfValue, usePdfI18n } from "../i18n";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   ArrowDownUp,
+  BookOpen,
   ChevronDown,
   FileDown,
   FileText,
@@ -336,6 +337,15 @@ export function PdfsView() {
                 </>
               )}
             </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={BookOpen}
+              className="shrink-0"
+              onClick={() => navigator.push("reading-mode", {})}
+            >
+              {pdfText("study.title")}
+            </Button>
             {all.length > 0 && (
               <>
                 <Input

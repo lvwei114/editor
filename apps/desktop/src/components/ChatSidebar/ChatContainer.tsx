@@ -147,7 +147,10 @@ export type ChatContainerHandle = {
   setInputValue: (value: string) => void;
   /** 在输入框末尾插入引用（与拖入内容相同） */
   appendMentions: (mentions: MentionRef[]) => void;
-  sendUserMessage: (content: MessageContentItem[]) => Promise<boolean>;
+  sendUserMessage: (
+    content: MessageContentItem[],
+    prepare?: PrepareChatSubmission
+  ) => Promise<boolean>;
 };
 
 const ChatContainer = forwardRef<ChatContainerHandle, ChatContainerProps>(
@@ -376,9 +379,7 @@ const ChatContainer = forwardRef<ChatContainerHandle, ChatContainerProps>(
       appendMentions: (mentions: MentionRef[]) => {
         for (const mention of mentions) editTextRef.current?.appendMention?.(mention);
       },
-      sendUserMessage: async (content: MessageContentItem[]) => {
-        return await submitMessageContent(content);
-      },
+      sendUserMessage: submitMessageContent,
     }));
 
     const {

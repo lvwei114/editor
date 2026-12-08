@@ -646,9 +646,17 @@ export function useChatSending({
   };
 
   const submitMessageContent = useMemoizedFn(
-    async (rawContent: MessageContentItem[]): Promise<boolean> => {
+    async (
+      rawContent: MessageContentItem[],
+      externalSubmission?: PrepareChatSubmission
+    ): Promise<boolean> => {
       const conversationKey = conversationKeyRef.current;
-      if (!editingDraft && !hiddenPromptContext && isCompactCommand(rawContent)) {
+      if (
+        !externalSubmission &&
+        !editingDraft &&
+        !hiddenPromptContext &&
+        isCompactCommand(rawContent)
+      ) {
         if (conversationKey !== getConversationKey(actualChatRef.current.id)) return false;
         if (
           sendLoading ||
@@ -661,22 +669,25 @@ export function useChatSending({
         }
         return compactCurrentChat(conversationKey);
       }
+      if (externalSubmission && (editingDraft || hiddenPromptContext)) return false;
       if (beforeSubmitUserMessage?.(rawContent) === false) return false;
-      const inputDraft = captureInputDraft();
+      const inputDraft = externalSubmission ? undefined : captureInputDraft();
       const queuedDraft =
-        queuedDraftRef.current?.conversationKey === conversationKey ? queuedDraftRef.current : null;
+        inputDraft && queuedDraftRef.current?.conversationKey === conversationKey
+          ? queuedDraftRef.current
+          : null;
       let submission: ChatSubmission | undefined;
       try {
         submission = queuedDraft
           ? editSubmission(queuedDraft.submission, rawContent)
-          : prepareSubmission?.(rawContent, actualChatRef.current);
+          : (externalSubmission ?? prepareSubmission)?.(rawContent, actualChatRef.current);
       } catch (error) {
         message.error(error instanceof Error ? error.message : sidebarT("error.send"));
         return false;
       }
       const content =
         submission?.content ?? (prepareUserContent ? prepareUserContent(rawContent) : rawContent);
-      if (queuedDraft && submission) {
+      if (inputDraft && queuedDraft && submission) {
         const edited = submission;
         inputDraft.onRestore = () => {
           queuedDraftRef.current = { conversationKey, submission: edited };
@@ -733,7 +744,7 @@ export function useChatSending({
         if (!accepted) {
           submission?.onRejected?.();
           if (!queuedDraft) onUserContentSubmitted?.(content, false);
-          if (submission) restoreInputDraft(inputDraft, rawContent);
+          if (submission && inputDraft) restoreInputDraft(inputDraft, rawContent);
         }
       }
     }

@@ -607,6 +607,17 @@ SELECT e.id, e.title, e.start_date, c.title AS calendar_title FROM calendar_even
 
 `tags` 是 JSON 字符串数组，`a/b` 表示层级标签。`title` 为空时界面显示去掉 `.pdf` 的 `file_name`。`reading_status`：`unread` 待读、`reading` 在读、`done` 已读、`archived` 归档。`doi` 存 DOI 或 `arXiv:` 编号；`content_hash` 是本地文件的 SHA-256，导入时用于去重。
 
+### `pdf_notes`
+
+| 字段          | SQLite 定义                                              |
+| ------------- | -------------------------------------------------------- |
+| `id`          | `INTEGER PRIMARY KEY AUTOINCREMENT`                      |
+| `create_time` | `INTEGER NOT NULL`                                       |
+| `update_time` | `INTEGER NOT NULL`                                       |
+| `pdf_id`      | `INTEGER NOT NULL REFERENCES pdfs(id) ON DELETE CASCADE` |
+| `content_id`  | `INTEGER NOT NULL REFERENCES contents(id)`               |
+| `title`       | `TEXT NOT NULL`                                          |
+
 ### `pdf_annotations`
 
 | 字段                 | SQLite 定义           |

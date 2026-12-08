@@ -99,6 +99,56 @@ const mediaTitleBackfillSql = (
   ) WHERE title = ''`;
 };
 
+function migrateLegacyPdfFolders(db: Database.Database): void {
+  const folders = new Map(
+    (
+      db.prepare("SELECT id, name, parent_id FROM literature_folders").all() as {
+        id: number;
+        name: string;
+        parent_id: number | null;
+      }[]
+    ).map(folder => [folder.id, folder])
+  );
+  const paths = new Map<number, string>();
+  const getPath = (id: number) => {
+    const existing = paths.get(id);
+    if (existing !== undefined) return existing;
+    const parts: string[] = [];
+    const visited = new Set<number>();
+    for (let folder = folders.get(id); folder && !visited.has(folder.id);) {
+      visited.add(folder.id);
+      const name = folder.name.trim();
+      if (name) parts.push(name);
+      folder = folder.parent_id === null ? undefined : folders.get(folder.parent_id);
+    }
+    const path = parts.reverse().join("/");
+    paths.set(id, path);
+    return path;
+  };
+  const rows = db
+    .prepare("SELECT id, tags, folder_id FROM pdfs WHERE folder_id IS NOT NULL")
+    .all() as {
+    id: number;
+    tags: string | null;
+    folder_id: number;
+  }[];
+  const update = db.prepare("UPDATE pdfs SET tags = ?, folder_id = NULL WHERE id = ?");
+  for (const row of rows) {
+    const path = getPath(row.folder_id);
+    let tags: unknown;
+    try {
+      tags = JSON.parse(row.tags ?? "[]");
+    } catch {
+      // Malformed legacy tags must not prevent opening the library.
+    }
+    const merged = new Set<string>(
+      Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : []
+    );
+    if (path) merged.add(path);
+    update.run(JSON.stringify([...merged]), row.id);
+  }
+}
+
 const schemaHash = createHash("sha1").update(MAIN_SCHEMA_SQL).digest("hex");
 const independentRowIdTables = rowIdTables(MAIN_SCHEMA_SQL);
 
@@ -127,6 +177,12 @@ export function ensureMainSchema(db: Database.Database): void {
   const queryDatabaseUpgrade = needsQueryDatabaseUpgrade(db);
   const contractStorageUpgrade = needsContentContractStorageUpgrade(db);
   const historyPayloadUpgrade = needsHistoryPayloadUpgrade(db);
+  const legacyPdfFolders =
+    tables.some(table => table.name === "literature_folders") &&
+    (db.pragma("table_info(pdfs)") as { name: string }[]).some(
+      column => column.name === "folder_id"
+    ) &&
+    !!db.prepare("SELECT 1 FROM pdfs WHERE folder_id IS NOT NULL LIMIT 1").get();
   const hashChanged = meta.main_schema_hash !== schemaHash;
   const versionChanged = meta.main_schema_version !== String(MAIN_SCHEMA_VERSION);
   if (
@@ -136,6 +192,7 @@ export function ensureMainSchema(db: Database.Database): void {
     !queryDatabaseUpgrade &&
     !contractStorageUpgrade &&
     !historyPayloadUpgrade &&
+    !legacyPdfFolders &&
     !hashChanged &&
     !versionChanged
   ) {
@@ -153,6 +210,7 @@ export function ensureMainSchema(db: Database.Database): void {
     queryDatabaseUpgrade && "query-databases",
     contractStorageUpgrade && "content-contracts",
     historyPayloadUpgrade && "history-payload",
+    legacyPdfFolders && "legacy-pdf-folders",
     hashChanged && "schema-hash",
     versionChanged && "version",
   ].filter(Boolean);
@@ -289,6 +347,7 @@ export function ensureMainSchema(db: Database.Database): void {
       upgradeHistoryPayload(db);
       db.exec("DROP VIEW IF EXISTS document_task_invalid_parts");
       db.exec(MAIN_SCHEMA_SQL);
+      if (legacyPdfFolders) migrateLegacyPdfFolders(db);
       upgradeQueryDatabases(db);
       if (projectionMissing)
         db.prepare(

@@ -120,6 +120,15 @@ export interface AreaAnnotationData {
 /** margin = 页边批注：不依附原文，位置是 annotation.pageIndex + rect.origin.y，内容全在 notes */
 export type PdfAnnotationType = "text-markup" | "area" | "margin";
 
+export interface PdfNote {
+  id: number;
+  pdfId: number;
+  contentId: number;
+  title: string;
+  createTime: number;
+  updateTime: number;
+}
+
 export interface Pdf {
   id: number;
   createTime: number;

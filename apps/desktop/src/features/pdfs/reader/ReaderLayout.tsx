@@ -203,6 +203,7 @@ export interface ReaderLayoutProps {
   leftTabRequest?: { tab: LeftTab; nonce: number } | null;
   /** 嵌入式模式配置（如 Notebook 三栏阅读区） */
   embedded?: PdfEmbeddedOptions;
+  keysActive?: boolean;
   /** 宿主自定义摘录动作（如 Notebook 摘录到笔记） */
   excerptActionLabel?: string;
   onExcerpt?: (
@@ -256,6 +257,7 @@ export function ReaderLayout({
   onLeftOpenChange,
   leftTabRequest,
   embedded,
+  keysActive = true,
   excerptActionLabel,
   onExcerpt,
   onOpenChat,
@@ -1910,6 +1912,7 @@ export function ReaderLayout({
       if (e.key === "Alt") readerInteraction.hold("alt", false);
       if (e.key === " ") readerInteraction.hold("space", false);
     };
+    if (!keysActive) return;
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", popHeldTools);
@@ -1920,6 +1923,7 @@ export function ReaderLayout({
       popHeldTools();
     };
   }, [
+    keysActive,
     interaction,
     selection,
     stage,

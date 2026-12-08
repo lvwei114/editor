@@ -72,6 +72,23 @@ afterEach(() => {
   setChatDatabase("");
 });
 
+it("an explicit PDF prompt captures its source and connection without taking the composer's pending quote", async () => {
+  openChatWithQuote({ kind: "media", media: "video", text: "unsent quote", timeSec: 0 }, source(7));
+  const scope = { databaseName: "library-a", connectionId: "connection-a" };
+  const content = [
+    { type: "text" as const, text: "Guide me", skills: ["tau.paper-reading:paper-reading"] },
+  ];
+  const submission = preparePageChatSubmission(content, chat("guided"), source(42), true, {
+    explicitScope: scope,
+  });
+  expect(submission.content).toEqual(content);
+  expect(submission.turnContext).toBe('<active_pdf id="42" />');
+  submission.onQueued?.();
+  expect(getPendingChatQuote()?.source.entityId).toBe(7);
+  rememberDatabaseConnection({ ...scope, connectionId: "reopened" });
+  expect(await submission.beforeSend?.()).toBe(false);
+});
+
 describe("active-page-chat-context & applyPendingChatQuote", () => {
   beforeEach(() => {
     useActivePageChatContextStore.setState({

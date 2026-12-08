@@ -664,3 +664,29 @@ it("结构标记仍有效但血缘表缺失时补齐表和索引，保留既有�
       .run()
   ).toThrow();
 });
+
+it("migrates legacy PDF folders into deduplicated hierarchical tags only once", () => {
+  ensureMainSchema(db);
+  db.exec(`
+    CREATE TABLE literature_folders (id INTEGER PRIMARY KEY, name TEXT NOT NULL, parent_id INTEGER);
+    ALTER TABLE pdfs ADD COLUMN folder_id INTEGER;
+    INSERT INTO literature_folders VALUES (1, 'papers', NULL), (2, 'physics', 1);
+    INSERT INTO pdfs(id, create_time, update_time, is_local, tags, folder_id) VALUES
+      (1, 0, 0, 1, '["favorite","favorite"]', 2),
+      (2, 0, 0, 1, '["papers/physics"]', 2),
+      (3, 0, 0, 1, '["untouched"]', NULL);
+  `);
+  ensureMainSchema(db);
+  const read = db.prepare("SELECT tags, folder_id FROM pdfs ORDER BY id");
+  const expected = [
+    { tags: '["favorite","papers/physics"]', folder_id: null },
+    { tags: '["papers/physics"]', folder_id: null },
+    { tags: '["untouched"]', folder_id: null },
+  ];
+  expect(read.all()).toEqual(expected);
+  db.exec(
+    "CREATE TEMP TRIGGER reject_repeat_folder_upgrade BEFORE UPDATE ON pdfs BEGIN SELECT RAISE(ABORT, 'already migrated'); END"
+  );
+  ensureMainSchema(db);
+  expect(read.all()).toEqual(expected);
+});

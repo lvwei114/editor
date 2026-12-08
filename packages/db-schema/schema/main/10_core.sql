@@ -127,6 +127,14 @@ CREATE TABLE IF NOT EXISTS pdfs (
             doi TEXT,
             content_hash TEXT
         );
+CREATE TABLE IF NOT EXISTS pdf_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  create_time INTEGER NOT NULL,
+  update_time INTEGER NOT NULL,
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id) ON DELETE CASCADE,
+  content_id INTEGER NOT NULL REFERENCES contents(id),
+  title TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pdf_annotations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         create_time INTEGER NOT NULL,

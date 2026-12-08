@@ -136,5 +136,6 @@
   "prerequisite.llmReason": "为这个功能选择一个模型",
   "prerequisite.llmReady": "已选好模型",
   "prerequisite.asrReason": "下载转录需要的模型",
-  "prerequisite.asrReady": "转录所需的模型已就绪"
+  "prerequisite.asrReady": "转录所需的模型已就绪",
+  "page.readingMode": "文献阅读模式"
 }

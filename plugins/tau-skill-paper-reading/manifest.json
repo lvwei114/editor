@@ -1,0 +1,33 @@
+{
+  "kind": "skills",
+  "id": "tau.paper-reading",
+  "name": "论文导读",
+  "description": "面向文献阅读模式的七站式论文导读与科研思维训练 Skill，结合原文页码引用逐步拆解研究问题、方法、数据与实验证据。",
+  "categories": ["skill"],
+  "keywords": ["论文", "文献", "导读", "科研", "paper"],
+  "locales": ["zh-CN", "zh-TW", "en-US"],
+  "i18n": {
+    "zh-TW": {
+      "name": "論文導讀",
+      "description": "面向文獻閱讀模式的七站式論文導讀與科研思維訓練 Skill，結合原文頁碼引用逐步拆解研究問題、方法、數據與實驗證據。",
+      "keywords": ["論文", "文獻", "導讀", "科研", "paper"]
+    },
+    "en-US": {
+      "name": "Paper Reading",
+      "description": "Seven-stage interactive paper reading and research thinking Skill for Literature Reading Mode, walking through motivation, method, data, and experimental evidence with page citations.",
+      "keywords": ["paper", "literature", "reading", "research", "guided"]
+    }
+  },
+  "version": "0.1.0",
+  "targets": {
+    "desktop": {
+      "minAppVersion": "0.66.3"
+    },
+    "android": {
+      "minAppVersion": "0.5.1"
+    },
+    "ios": {
+      "minAppVersion": "0.5.1"
+    }
+  }
+}

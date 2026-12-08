@@ -45,6 +45,7 @@ type LayoutPassThrough = Pick<
   | "onLeftOpenChange"
   | "leftTabRequest"
   | "embedded"
+  | "keysActive"
   | "excerptActionLabel"
   | "onExcerpt"
   | "onOpenChat"

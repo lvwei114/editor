@@ -21,6 +21,7 @@ import pdfIndexDBManager from "../pdf-index-db";
 import ChatSessionTable from "./chat-session";
 import EntityLineageTable from "./entity-lineage";
 import PdfMetaTable from "./pdf-meta";
+import PdfNotes from "./pdf-note";
 import type { SqliteRow } from "../../types/table";
 import { resolveLibraryResourcePath } from "@tau/shared/resource-path";
 import os from "node:os";
@@ -255,6 +256,7 @@ export default class PdfTable {
     const tx = db.transaction(() => {
       removeAnnotations.run(id);
       removeBookmarks.run(id);
+      for (const note of PdfNotes.list(db, id)) PdfNotes.remove(db, note.id);
       const result = removePdf.run(id);
       if (result.changes > 0) {
         Operation.insertOperation(db, "pdf", "delete", id, Date.now());

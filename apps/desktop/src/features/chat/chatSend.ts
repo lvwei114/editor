@@ -7,6 +7,7 @@
 import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
 import type { MessageContentItem } from "@tau/shared";
+import type { PrepareChatSubmission } from "@/services/chatSubmission";
 import type { ChatContainerHandle } from "@/components/ChatSidebar/ChatContainer";
 import { getChatDatabase } from "@/services/chatDatabase";
 import useSettingStore from "@/stores/useSettingStore";
@@ -18,8 +19,11 @@ interface ChatSendRequest {
   /** 目标对话；缺省为当前对话 */
   chatId?: string;
   content: MessageContentItem[];
+  prepareSubmission?: PrepareChatSubmission;
+  newConversation?: boolean;
   /** 已被某个面板认领发送，另一个同时可见的面板不再重复发 */
   claimed?: boolean;
+  newChatId?: string;
   settle(sent: boolean): void;
 }
 
@@ -34,6 +38,8 @@ export function sendToChat(options: {
   databaseName?: string;
   chatId?: string;
   content: MessageContentItem[];
+  prepareSubmission?: PrepareChatSubmission;
+  newConversation?: boolean;
 }): Promise<boolean> {
   const databaseName = (options.databaseName ?? getChatDatabase()).replace(/\.db$/, "");
   if (databaseName !== getChatDatabase()) return Promise.resolve(false);
@@ -66,14 +72,15 @@ export function useChatSendConsumer(options: {
   active: boolean;
   currentChatId: string;
   select(chatId: string): void;
+  newChat?(): string;
   container: RefObject<ChatContainerHandle | null>;
 }) {
-  const { active, currentChatId, select, container } = options;
+  const { active, currentChatId, select, newChat, container } = options;
   const request = useChatSendStore(state => state.queue[0] ?? null);
   const database = useSettingStore(state => state.setting.database.active.replace(/\.db$/, ""));
 
   useEffect(() => {
-    if (!request || !active) return;
+    if (!request || !active || request.claimed) return;
     if (request.databaseName !== database || request.databaseName !== getChatDatabase()) {
       if (!request.claimed) request.settle(false);
       return;
@@ -89,6 +96,14 @@ export function useChatSendConsumer(options: {
         request.settle(false);
         return;
       }
+      if (request.newConversation) {
+        if (!newChat) return;
+        if (!request.newChatId) {
+          request.newChatId = newChat();
+          return;
+        }
+        if (currentChatId !== request.newChatId) return;
+      }
       const handle = container.current;
       if (!handle) {
         if (++attempts < MAX_APPLY_ATTEMPTS) timer = setTimeout(apply, APPLY_INTERVAL_MS);
@@ -96,13 +111,13 @@ export function useChatSendConsumer(options: {
         return;
       }
       request.claimed = true;
-      void handle.sendUserMessage(request.content).then(
+      void handle.sendUserMessage(request.content, request.prepareSubmission).then(
         sent => request.settle(sent),
         () => request.settle(false)
       );
     }, 0);
     return () => clearTimeout(timer);
-  }, [request, active, currentChatId, select, container, database]);
+  }, [request, active, currentChatId, select, newChat, container, database]);
 
   // 目标对话切不过去（已删除、属于别的库）时不无限等待
   useEffect(() => {

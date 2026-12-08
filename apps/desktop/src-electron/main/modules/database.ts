@@ -26,6 +26,8 @@ import ArticleTable from "./tables/article";
 import WhiteboardTable from "./tables/whiteboard";
 import ProjectTable from "./tables/project";
 import PdfTable from "./tables/pdf";
+import PdfNotes from "./tables/pdf-note";
+import ReadingNotebookTable from "./tables/reading-notebook";
 import DailyNoteTable from "./tables/daily-note";
 import DiaryTable from "./tables/diary";
 import ChatSessionTable from "./tables/chat-session";
@@ -410,6 +412,8 @@ class DatabaseModule implements Module {
       ArticleTable,
       ProjectTable,
       PdfTable,
+      PdfNotes,
+      ReadingNotebookTable,
       DailyNoteTable,
       DiaryTable,
       ChatGroupTable,

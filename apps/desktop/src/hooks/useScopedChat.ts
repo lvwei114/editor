@@ -97,8 +97,10 @@ export function useScopedChat(bucket: ChatBucketRef, options: UseScopedChatOptio
   /** 新对话：换一个新草稿并选中它（草稿不落库） */
   const newChat = useMemoizedFn(() => {
     resetDraft(draftSlotKey);
+    const id = draftFor(draftSlotKey, bucket).id;
     setDraftVersion(version => version + 1);
     select(null);
+    return id;
   });
 
   const rename = useMemoizedFn((id: string, title: string) =>
