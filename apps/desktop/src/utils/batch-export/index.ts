@@ -28,6 +28,7 @@ import { isMeaningfulHtmlFragment } from "@/utils/epub-export/chaptering";
 import { PDF_BASE_STYLES, PDF_TOC_STYLES, processCodeBlocks } from "@/utils/pdf-html-builder";
 import { getMarkdown } from "@/utils/markdown";
 import { inlineLocalImages } from "@/utils/content-transfer/assets";
+import { stripVideoTimestamps } from "@/utils/content-transfer/video-timestamps";
 import { stringify as stringifyYaml } from "yaml";
 import type { EntityRef } from "@/entity/ref";
 import {
@@ -241,11 +242,14 @@ export const buildBatchPdfPayload = async (input: {
       input.onProgress?.(index + 1, input.chapters.length);
       continue;
     }
-    // PDF 页面从 data: 地址加载，本机图片须先内联
-    const { content: printable, warnings } = await inlineLocalImages(chapter.content || []);
+    const { content: printable, warnings } = await inlineLocalImages(
+      stripVideoTimestamps(chapter.content || [])
+    );
     if (warnings.length > 0) console.warn("PDF 图片内联警告:", warnings);
     const serialized = await htmlSerializerRegistry.serializeAsync(printable, {
       theme: "light",
+      localImagesInlined: true,
+      omitVideoTimestamps: true,
       tailwindCssCollector,
     });
     input.onProgress?.(index + 1, input.chapters.length, chapter.title);
@@ -325,9 +329,13 @@ export const buildBatchEpubPayload = async (input: {
     }
 
     const chapterIndex = chapters.length;
-    const serialized = await htmlSerializerRegistry.serializeAsync(chapter.content || [], {
-      codeTheme: "github-light",
-    });
+    const serialized = await htmlSerializerRegistry.serializeAsync(
+      stripVideoTimestamps(chapter.content || []),
+      {
+        codeTheme: "github-light",
+        omitVideoTimestamps: true,
+      }
+    );
     input.onProgress?.(index + 1, input.chapters.length, chapter.title);
     const groupHeadings = pendingGroups
       .map((group, groupIndex) =>

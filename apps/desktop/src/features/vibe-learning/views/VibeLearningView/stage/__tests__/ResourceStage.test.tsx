@@ -1,3 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RemoteVideoDepsProvider } from "@tau/shared";
+import type { ReactNode } from "react";
 import { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -76,6 +79,8 @@ function Harness({
       projectId={1}
       mainDbName="main.db"
       chatOpen={false}
+      pinned={false}
+      onTogglePinned={() => undefined}
       onToggleChat={() => undefined}
       onClose={() => undefined}
       onGenerate={() => undefined}
@@ -85,6 +90,22 @@ function Harness({
       onOpenUpgrade={boundary.upgrade}
       onJumpSection={target => setJump({ ...target, seq: ++seq.current })}
     />
+  );
+}
+const remoteVideoDeps = {
+  getCacheStatus: async () => null,
+  cacheVideo: async () => {
+    throw new Error("Local video must not request a remote cache");
+  },
+  showError: () => undefined,
+  isRemoteUrl: () => false,
+};
+let client: QueryClient;
+function render(children: ReactNode) {
+  root.render(
+    <QueryClientProvider client={client}>
+      <RemoteVideoDepsProvider deps={remoteVideoDeps}>{children}</RemoteVideoDepsProvider>
+    </QueryClientProvider>
   );
 }
 let host: HTMLDivElement;
@@ -115,6 +136,7 @@ async function openTimeline() {
   return [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')];
 }
 beforeEach(() => {
+  client = new QueryClient();
   boundary.status = "completed";
   boundary.outline.mockReset();
   boundary.readRange.mockReset();
@@ -142,15 +164,16 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  client.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 it("空目录或没有有效时间戳时隐藏时间轴入口", async () => {
-  await act(async () => root.render(<Harness />));
+  await act(async () => render(<Harness />));
   expect(host.querySelector('[aria-haspopup="dialog"]')).toBeNull();
   respond([section("No timestamp"), section("Negative", -1), section("Invalid", NaN)]);
-  await act(async () => root.render(<Harness key="reopened" />));
+  await act(async () => render(<Harness key="reopened" />));
   expect(host.querySelector('[aria-haspopup="dialog"]')).toBeNull();
 });
 
@@ -163,7 +186,7 @@ it.each(["audio", "video"] as const)(
       section("Later", 30000),
       section("Invalid", Infinity),
     ]);
-    await act(async () => root.render(<Harness type={type} />));
+    await act(async () => render(<Harness type={type} />));
     const media = host.querySelector<HTMLMediaElement>(type);
     if (!media) throw new Error("播放器未挂载");
     const chapters = await openTimeline();
@@ -190,17 +213,17 @@ it("只有已确认无名片且资料就绪时才提供补齐入口", async () =
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(
       button => button.textContent === notebookTranslator.t("brief.generateAction")
     );
-  await act(async () => root.render(<Harness cardsReady={false} />));
+  await act(async () => render(<Harness cardsReady={false} />));
   expect(action()).toBeUndefined();
   for (const status of ["transcribing", "failed", "need_convert", "need_index"] as const) {
     boundary.status = status;
-    await act(async () => root.render(<Harness />));
+    await act(async () => render(<Harness />));
     expect(action()).toBeUndefined();
   }
   boundary.status = "completed";
-  await act(async () => root.render(<Harness markdownPath="" />));
+  await act(async () => render(<Harness markdownPath="" />));
   expect(action()).toBeUndefined();
-  await act(async () => root.render(<Harness />));
+  await act(async () => render(<Harness />));
   const generate = action();
   if (!generate) throw new Error("就绪资料未提供补齐入口");
   await act(async () => generate.click());
@@ -213,12 +236,14 @@ it("完整摘录写入失败保留选区，菜单内点击和滚动不收起，�
     .fn<(excerpt: ReadingExcerptPayload, target: ExcerptTargetOption) => Promise<boolean>>()
     .mockResolvedValue(false);
   await act(async () =>
-    root.render(
+    render(
       <ResourceStage
         resource={{ ...resource, transcriptSegments: [{ start: 0, end: 1000, text }] }}
         projectId={1}
         mainDbName="main.db"
         chatOpen={false}
+        pinned={false}
+        onTogglePinned={() => undefined}
         onToggleChat={() => undefined}
         onClose={() => undefined}
         onGenerate={() => undefined}

@@ -113,6 +113,8 @@ Agent 对每篇正文的权限存于同一本机正文库的 `content_agent_perm
 
 ## 内容导入导出与资源搬运
 
+PDF 与 EPUB 序列化前移除正文的交互式视频时间戳，独立截图保留图注；HTML 复制保留静态时间标签。PDF 打印文档与应用页面隔离，使用受 CSP 约束的临时 HTML 和离屏打印窗口，导出结束清理两者。
+
 - HTML 异步导出在序列化前准备当前编辑器与插件两份契约目录：前者校验节点保存版本，后者为插件选择对应版本的 HTML 导出器；首次导出不依赖其他入口预热契约。序列化器的 `prepare` 返回仅向当前子树传递的上下文；表格据此排除合并覆盖格，不缓存跨导出的节点覆盖状态，共享子节点的新旧快照可独立并发导出。
 - 单篇导出由 `services/content-transfer.ts` 的 `exportContentAsMarkdown` 承接。资料库导入统一经 `app/transferStore` 打开向导，正文、附件、互链与撤销见[正文导入](/docs/architecture/content-import.md)。Markdown 窗口原地编辑本机 .md，不经资料库导入。
 - 单篇 Word 导出走 `services/content-transfer.ts` 的 `exportContentAsWord`。资料库读取完整正文快照，Markdown 文件窗口提供当前文档。服务传入标题、字体和资源目录，按需加载 `utils/word-export` 生成字节，再调用系统保存框并报告结果。

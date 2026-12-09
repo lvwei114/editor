@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
+  Columns2,
   CornerUpLeft,
   ExternalLink,
   Highlighter,
@@ -46,6 +47,7 @@ import { defaultTranscriptionSelection } from "@/utils/transcription";
 import { formatVLCitationTime, type VLCitationTarget } from "@/utils/vlCitation";
 import type { NotebookChatQuote } from "../ChatPanel";
 import {
+  canOpenInStage,
   isAudioVideoType,
   isDocument,
   isInlineMediaType,
@@ -160,7 +162,10 @@ interface ResourceStageProps {
   projectId: number;
   mainDbName: string;
   chatOpen: boolean;
-  onToggleChat: () => void;
+  pinned: boolean;
+  onTogglePinned: () => void;
+  visible?: boolean;
+  onToggleChat?: () => void;
   onClose: () => void;
   onGenerate: (key: GenerateAppKey, resourceId: number) => void;
   onGenerateOutput: (output: RegisteredPluginNotebookOutput, resourceId: number) => void;
@@ -421,6 +426,21 @@ export function ResourceStage(props: ResourceStageProps) {
         onClose={props.onClose}
         actions={
           <>
+            {(props.pinned || canOpenInStage(resource)) && (
+              <Tooltip
+                content={t(props.pinned ? "resource.unpin" : "resource.pin")}
+                placement="bottom"
+              >
+                <IconButton
+                  aria-label={t(props.pinned ? "resource.unpin" : "resource.pin")}
+                  aria-pressed={props.pinned}
+                  className="aria-pressed:bg-selected aria-pressed:text-accent-text"
+                  onClick={props.onTogglePinned}
+                >
+                  <Columns2 className="size-4" strokeWidth={1.75} />
+                </IconButton>
+              </Tooltip>
+            )}
             {supportsNativePdf && (
               <Segmented
                 label={t("pdf.viewModeLabel")}
@@ -668,6 +688,7 @@ export function ResourceStage(props: ResourceStageProps) {
       <div ref={bodyHostRef} onMouseUp={handleBodyMouseUp} className="flex min-h-0 flex-1 flex-col">
         <ResourceViewerBody
           resource={resource}
+          visible={props.visible}
           projectId={projectId}
           mainDbName={mainDbName}
           status={status}

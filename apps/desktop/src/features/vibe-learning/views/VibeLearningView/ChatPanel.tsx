@@ -42,6 +42,7 @@ import {
   X,
 } from "lucide-react";
 
+import { useReadingI18n } from "@/components/reading.i18n";
 import type { EditTextHandle } from "@tau/ui";
 import ChatDropdownSelector from "@/components/ChatDropdownSelector";
 
@@ -472,6 +473,7 @@ interface ChatPanelProps {
   desc?: Descendant[];
   /** 停靠在阅读区右侧（窄栏）；否则占满纸面中间 */
   docked?: boolean;
+  onClose?: () => void;
 }
 
 const ChatPanel: React.FC<ChatPanelProps> = ({
@@ -489,8 +491,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   title,
   desc,
   docked,
+  onClose,
 }) => {
   useNotebookI18n();
+  const { t: readingText } = useReadingI18n();
   const { isDark } = useTheme();
   const editTitleRef = useRef<EditTextHandle>(null);
   const chatContainerRef = useRef<ChatContainerHandle>(null);
@@ -962,6 +966,16 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               >
                 <SquarePen size={15} strokeWidth={1.75} />
               </IconButton>
+              {onClose && (
+                <IconButton
+                  onClick={onClose}
+                  aria-label={readingText("chat.collapse")}
+                  title={readingText("chat.collapse")}
+                  className="size-7"
+                >
+                  <X size={16} strokeWidth={1.75} />
+                </IconButton>
+              )}
             </div>
 
             <Suspense fallback={<Loading minHeight={0} />}>

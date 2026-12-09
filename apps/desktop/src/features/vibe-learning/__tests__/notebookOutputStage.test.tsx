@@ -2,6 +2,8 @@ import { act, Activity, useEffect, useRef, useState, type ReactNode } from "reac
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { VLResource } from "@/types/vibe-learning";
+import type { VLCitationTarget } from "@/utils/vlCitation";
 import type { PluginEntityRecord } from "@/types/plugin-entities";
 
 const mocks = vi.hoisted(() => ({
@@ -42,13 +44,16 @@ vi.mock("@/hooks/useDockResize", () => ({
   clampDockChatWidth: (width: number) => width,
   useDockResize: () => vi.fn(),
 }));
-vi.mock("@tau/ui", () => ({
+vi.mock("@tau/ui", async importOriginal => ({
+  Segmented: (await importOriginal<typeof import("@tau/ui")>()).Segmented,
   cn: () => "",
   toast: { error: vi.fn() },
   ResizableAndHideableSidebar: ({ children }: { children: ReactNode }) => children,
   FadeScroll: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("../views/VibeLearningView/ChatPanel", () => ({ default: () => null }));
+vi.mock("../views/VibeLearningView/ChatPanel", () => ({
+  default: ({ isVisible }: { isVisible: boolean }) => <textarea hidden={!isVisible} />,
+}));
 vi.mock("../views/VibeLearningView/AddResourceModal", () => ({ default: () => null }));
 vi.mock("../views/VibeLearningView/search/NotebookSearchDialog", () => ({
   NotebookSearchDialog: ({ open }: { open: boolean }) => (
@@ -56,13 +61,59 @@ vi.mock("../views/VibeLearningView/search/NotebookSearchDialog", () => ({
   ),
 }));
 vi.mock("../views/VibeLearningView/generate", () => ({ default: () => null }));
-vi.mock("../views/VibeLearningView/tree/ResourceGroup", () => ({ ResourceGroup: () => null }));
+vi.mock("../views/VibeLearningView/tree/ResourceGroup", () => ({
+  ResourceGroup: ({
+    resources,
+    onTogglePinned,
+    onOpen,
+  }: {
+    resources: VLResource[];
+    onTogglePinned: (resource: VLResource) => void;
+    onOpen: (resource: VLResource) => void;
+  }) =>
+    resources.map(resource => (
+      <div key={resource.id}>
+        <button data-pin={resource.id} onClick={() => onTogglePinned(resource)} />
+        <button data-open={resource.id} onClick={() => onOpen(resource)} />
+      </div>
+    )),
+}));
 vi.mock("../views/VibeLearningView/tree/SourceRow", () => ({ SourceRow: () => null }));
 vi.mock("../views/VibeLearningView/tree/OutputGroup", () => ({ OutputGroup: () => null }));
-vi.mock("../views/VibeLearningView/stage/ResourceStage", () => ({ ResourceStage: () => null }));
-vi.mock("../views/VibeLearningView/stage/NoteEditorView", () => ({ default: () => null }));
+vi.mock("../views/VibeLearningView/stage/ResourceStage", () => ({
+  ResourceStage: ({
+    resource,
+    jumpTarget,
+    visible,
+    onClose,
+  }: {
+    resource: VLResource;
+    jumpTarget?: { timeMs?: number };
+    visible: boolean;
+    onClose: () => void;
+  }) => (
+    <>
+      <audio data-resource={resource.id} data-time={jumpTarget?.timeMs} data-visible={visible} />
+      <button data-close-resource onClick={onClose} />
+    </>
+  ),
+}));
+vi.mock("../views/VibeLearningView/stage/NoteEditorView", () => ({
+  default: ({ onCitationClick }: { onCitationClick: (target: VLCitationTarget) => void }) => (
+    <>
+      <textarea data-note />
+      <button
+        data-cite
+        onClick={() =>
+          onCitationClick({ databaseName: "a", projectId: 7, resourceId: 12, timeMs: 24000 })
+        }
+      />
+    </>
+  ),
+}));
 vi.mock("../views/VibeLearningView/resourceKinds", () => ({
-  canOpenInStage: () => false,
+  canOpenInStage: (resource: VLResource) => resource.resourceType === "audio",
+  isInlineMediaType: (type: VLResource["resourceType"]) => type === "audio",
   openResourceExternally: vi.fn(),
 }));
 vi.mock("../views/VibeLearningView/stage/PluginOutputStage", () => ({
@@ -119,11 +170,24 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-async function mount() {
+const tree = {
+  width: 256,
+  open: true,
+  overlay: false,
+  resize: () => undefined,
+  dismiss: () => undefined,
+};
+const onReaderMinChange = () => undefined;
+const viewProps = { projectId: 7, tree, onReaderMinChange, sheetWidth: 1280 };
+
+async function mount(
+  sheetWidth = viewProps.sheetWidth,
+  request?: { requestedResourceId: number; mediaRequest: string; onResourceOpened: () => void }
+) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <VibeLearningView projectId={7} />
+        <VibeLearningView {...viewProps} sheetWidth={sheetWidth} {...request} />
       </QueryClientProvider>
     )
   );
@@ -150,7 +214,7 @@ it("通知请求的资料在列表加载后打开，未转换的失败文档也�
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <VibeLearningView projectId={7} requestedResourceId={11} onResourceOpened={consumed} />
+        <VibeLearningView {...viewProps} requestedResourceId={11} onResourceOpened={consumed} />
       </QueryClientProvider>
     )
   );
@@ -237,7 +301,7 @@ it("搜索快捷键尊重组合输入、模态和 Activity 隐藏态", async () 
       root.render(
         <QueryClientProvider client={client}>
           <Activity mode={mode}>
-            <VibeLearningView projectId={7} />
+            <VibeLearningView {...viewProps} />
           </Activity>
         </QueryClientProvider>
       )
@@ -290,4 +354,83 @@ it("搜索快捷键尊重组合输入、模态和 Activity 隐藏态", async () 
       .querySelector("[data-notebook-search-open]")
       ?.getAttribute("data-notebook-search-open")
   ).toBe("true");
+});
+
+const pinKey = "vibe-learning-pinned-resource-7";
+const audioResources = [12, 13].map(id => ({
+  id,
+  projectId: 7,
+  name: `Audio ${id}`,
+  resourceType: "audio",
+}));
+
+function requireElement<T extends HTMLElement>(selector: string): T {
+  const element = container.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing element: ${selector}`);
+  return element;
+}
+
+async function click(selector: string) {
+  await act(async () => requireElement(selector).click());
+}
+
+it("keeps the note draft and player mounted when switching panes, jumping to a pinned citation, and resizing", async () => {
+  localStorage.setItem(selectionKey, JSON.stringify({ kind: "new-note" }));
+  mocks.resources.mockResolvedValue(audioResources);
+  await mount(1600);
+  await waitFor(() => expect(container.querySelector("[data-note]")).not.toBeNull());
+  const editor = requireElement<HTMLTextAreaElement>("[data-note]");
+  editor.value = "Unsaved draft";
+  const chat = requireElement<HTMLTextAreaElement>("textarea:not([data-note])");
+  await click('[data-pin="12"]');
+  const media = requireElement<HTMLAudioElement>("audio");
+  expect(chat.hidden).toBe(false);
+  await mount(650);
+  expect(chat.hidden).toBe(true);
+  expect(media.closest("[hidden]")).not.toBeNull();
+  expect(media.dataset.visible).toBe("false");
+  await click("[data-cite]");
+  expect(media.closest("[hidden]")).toBeNull();
+  expect(media.dataset.visible).toBe("true");
+  expect(media.dataset.time).toBe("24000");
+  expect(editor.closest("[hidden]")).not.toBeNull();
+  await click('input[value="product"]');
+  expect(editor.closest("[hidden]")).toBeNull();
+  expect(media.closest("[hidden]")).not.toBeNull();
+  await mount(1600);
+  expect(container.querySelector("audio")).toBe(media);
+  expect(container.querySelector("textarea:not([data-note])")).toBe(chat);
+  expect(chat.hidden).toBe(false);
+  await click("[data-close-resource]");
+  expect(container.querySelector("audio")).toBeNull();
+  expect(container.querySelector("[data-note]")).toBe(editor);
+  expect(editor.value).toBe("Unsaved draft");
+});
+
+it("media requests replace the pinned player without reopening the product and a single reader does not overwrite the pin", async () => {
+  localStorage.setItem(selectionKey, JSON.stringify({ kind: "new-note" }));
+  localStorage.setItem(pinKey, "12");
+  mocks.resources.mockResolvedValue(audioResources);
+  await mount(650);
+  await waitFor(() => expect(container.querySelector("[data-note]")).not.toBeNull());
+  const editor = requireElement("[data-note]");
+  const request = { requestedResourceId: 13, mediaRequest: "seek-1", onResourceOpened: vi.fn() };
+  await mount(650, request);
+  expect(container.querySelector("[data-note]")).toBe(editor);
+  expect(container.querySelector("audio")?.dataset.resource).toBe("13");
+  expect(container.querySelector("audio")?.closest("[hidden]")).toBeNull();
+  await mount(650, request);
+  expect(request.onResourceOpened).toHaveBeenCalledOnce();
+  await click('[data-open="12"]');
+  expect([...container.querySelectorAll("audio")].map(media => media.dataset.resource)).toEqual([
+    "12",
+  ]);
+  await click("[data-close-resource]");
+  expect(container.querySelector("audio")?.dataset.resource).toBe("13");
+  mocks.resources.mockResolvedValue([]);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ["vibe-learning", "resources"] });
+  });
+  await waitFor(() => expect(container.querySelector("audio")).toBeNull());
+  expect(JSON.parse(localStorage.getItem(pinKey) ?? "null")).toBeNull();
 });

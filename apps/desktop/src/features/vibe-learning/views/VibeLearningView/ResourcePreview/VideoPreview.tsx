@@ -14,10 +14,11 @@ import type { CitationJumpRequest } from "../stage/MarkdownReader";
 
 interface VideoPreviewProps {
   resource: VLResource;
+  visible?: boolean;
   jumpTarget?: CitationJumpRequest | null;
 }
 
-const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => {
+const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget, visible = true }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const segments = resource.transcriptSegments;
   const { sourceType, sourceMetaInfo, originalPath } = resource;
@@ -55,7 +56,7 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => 
     setMediaRef: setSyncMediaRef,
     segmentRefsMap,
   });
-  const attachMedia = useNotebookMediaLocator(resource.id, true, setMediaRef);
+  const attachMedia = useNotebookMediaLocator(resource.id, visible, setMediaRef);
 
   const renderPlayer = () => {
     if (onlineMeta) {

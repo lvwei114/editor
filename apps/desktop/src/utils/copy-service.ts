@@ -1,6 +1,7 @@
 import type { toast } from "@tau/ui";
 import { copyTranslator } from "./copy-i18n";
 import { readContentForExport } from "@/services/content-transfer";
+import { inlineLocalImages } from "@/utils/content-transfer/assets";
 import { Descendant } from "slate";
 import { getMarkdown } from "./markdown";
 import { htmlSerializerRegistry } from "./html-serializers";
@@ -45,8 +46,11 @@ export async function copyWechatHtmlToClipboard(
     // 1. Serialize Slate content to HTML (async for Tailwind compilation)
     const tailwindCssCollector: string[] = [];
     const document = await readContentForExport(content, contentId);
-    const rawHtml = await htmlSerializerRegistry.serializeAsync(document.content, {
+    const { content: portable, warnings } = await inlineLocalImages(document.content);
+    if (warnings.length > 0) console.warn("HTML 图片内联警告:", warnings);
+    const rawHtml = await htmlSerializerRegistry.serializeAsync(portable, {
       codeTheme: "github-light",
+      localImagesInlined: true,
       tailwindCssCollector,
     });
 

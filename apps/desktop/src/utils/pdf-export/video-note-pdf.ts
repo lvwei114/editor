@@ -3,38 +3,13 @@ import { exportPdfWithDialog } from "@/commands";
 import type { PdfExportPayload, PdfExportResult } from "@/types";
 import { sanitizeFileName } from "@/utils/file-name";
 import { buildPdfHtml, processCodeBlocks } from "@/utils/pdf-html-builder";
+import type { PdfCoverMetadata } from "./cover";
 
 export interface ExportVideoNoteToPdfInput {
   content: Descendant[];
-  metadata: {
-    title: string;
-    author?: string;
-    description?: string;
-    coverImageSrc?: string;
-  };
+  metadata: PdfCoverMetadata;
   defaultFileName?: string;
 }
-
-/**
- * 构建带封面的 PDF HTML
- */
-const buildPdfHtmlWithCover = (html: string, coverImageSrc?: string) => {
-  if (!coverImageSrc) return html;
-
-  const coverPage = `
-    <div style="
-      page-break-after: always;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-    ">
-      <img src="${coverImageSrc}" alt="封面" style="max-width: 100%; max-height: 100%; object-fit: contain;" />
-    </div>
-  `;
-
-  return coverPage + html;
-};
 
 export const exportVideoNoteToPdfWithDialog = async (
   input: ExportVideoNoteToPdfInput
@@ -45,17 +20,15 @@ export const exportVideoNoteToPdfWithDialog = async (
     title: input.metadata.title,
     author: input.metadata.author,
     chapterBreak: true,
+    cover: input.metadata.coverImageSrc?.trim() ? input.metadata : undefined,
   });
 
   // 2. 处理代码块分页
   const processedHtml = processCodeBlocks(bodyHtml, "adaptive");
 
-  // 3. 添加封面（如果有）
-  const finalHtml = buildPdfHtmlWithCover(processedHtml, input.metadata.coverImageSrc);
-
-  // 4. 构建 PDF 导出 payload
+  // 3. 构建 PDF 导出 payload
   const payload: PdfExportPayload = {
-    html: finalHtml,
+    html: processedHtml,
     styles,
     metadata: {
       title: input.metadata.title,
@@ -81,6 +54,6 @@ export const exportVideoNoteToPdfWithDialog = async (
     defaultFileName: sanitizeFileName(input.defaultFileName || input.metadata.title, "未命名文档"),
   };
 
-  // 5. 调用导出对话框
+  // 4. 调用导出对话框
   return await exportPdfWithDialog(payload);
 };

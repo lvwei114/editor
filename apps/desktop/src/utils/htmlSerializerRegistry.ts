@@ -24,6 +24,10 @@ export interface HtmlSerializerOptions {
   codeTheme?: string;
   requireStaticContent?: boolean;
   imageBaseUrl?: string;
+  /** 已尝试内联本机图片；剩余本机地址无法在应用之外展示。 */
+  localImagesInlined?: boolean;
+  /** 导出 PDF / EPUB 等离线版式时省略视频时间点标记。 */
+  omitVideoTimestamps?: boolean;
   tailwindCssCollector?: string[];
 }
 

@@ -24,6 +24,7 @@ const PdfResourceViewer = lazy(() =>
 
 interface ResourceViewerBodyProps {
   resource: VLResource;
+  visible?: boolean;
   projectId: number;
   mainDbName: string;
   status: VLResourceStatus;
@@ -46,6 +47,7 @@ interface ResourceViewerBodyProps {
 
 export function ResourceViewerBody({
   resource,
+  visible = true,
   projectId,
   mainDbName,
   status,
@@ -110,13 +112,13 @@ export function ResourceViewerBody({
       case "video":
         return (
           <div className="min-h-0 flex-1">
-            <VideoPreview resource={resource} jumpTarget={jumpTarget} />
+            <VideoPreview resource={resource} jumpTarget={jumpTarget} visible={visible} />
           </div>
         );
       case "audio":
         return (
           <div className="min-h-0 flex-1">
-            <AudioPreview resource={resource} jumpTarget={jumpTarget} />
+            <AudioPreview resource={resource} jumpTarget={jumpTarget} visible={visible} />
           </div>
         );
       case "html":

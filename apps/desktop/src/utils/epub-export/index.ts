@@ -4,6 +4,7 @@ import { exportEpubWithDialog } from "@/commands";
 import type { EpubExportPayload, EpubExportResult, EpubMetadataInput } from "@/types";
 import { sanitizeFileName } from "@/utils/file-name";
 import { htmlSerializerRegistry } from "@/utils/html-serializers";
+import { stripVideoTimestamps } from "@/utils/content-transfer/video-timestamps";
 import { processEpubAssets } from "./assets";
 import { buildEpubChapters, isMeaningfulHtmlFragment } from "./chaptering";
 
@@ -18,9 +19,13 @@ export const buildEpubExportPayloadFromSlate = async (
   input: ExportSlateToEpubInput
 ): Promise<{ payload: EpubExportPayload; warnings: string[] }> => {
   const document = await readContentForExport(input.content || [], input.contentId);
-  const serializedHtml = await htmlSerializerRegistry.serializeAsync(document.content, {
-    codeTheme: "github-light",
-  });
+  const serializedHtml = await htmlSerializerRegistry.serializeAsync(
+    stripVideoTimestamps(document.content),
+    {
+      codeTheme: "github-light",
+      omitVideoTimestamps: true,
+    }
+  );
 
   const chapterResult = buildEpubChapters(serializedHtml, {
     fallbackTitle: input.metadata.title,

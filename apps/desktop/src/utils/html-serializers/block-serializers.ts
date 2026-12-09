@@ -1,4 +1,5 @@
 import { escapeHtml } from "@tau/shared/escape-html";
+import { formatTimestamp, type VideoScreenshotElement } from "@/editor-extensions/video-ref/types";
 import { HtmlSerializer } from "../htmlSerializerRegistry";
 import { renderBlockMath } from "./mathjax-renderer";
 import { renderCodeWithShiki } from "./shiki-renderer";
@@ -125,6 +126,25 @@ export const blockSerializers: HtmlSerializer[] = [
       const url = element.previewUrl || element.url || "";
       const widthAttr = element.width ? ` width="${element.width}"` : "";
       return `<figure class="image-container"><img src="${url}" alt="${alt}"${widthAttr} class="image" /></figure>`;
+    },
+  },
+
+  {
+    type: "video-screenshot",
+    isBlock: true,
+    toHtml: (element: VideoScreenshotElement, _children, _parent, options) => {
+      const time = options?.omitVideoTimestamps ? "" : `[${formatTimestamp(element.time)}]`;
+      const caption = [time, element.caption?.trim()].filter(Boolean).join(" ");
+      const url = element.url?.trim();
+      const isPortable = url && /^(?:https?:\/\/|data:image\/[\w.+-]+[;,])/i.test(url);
+      const isLocal = url && (!/^[\w+.-]+:/.test(url) || /^(?:file:|ltoh:|[a-z]:[\\/])/i.test(url));
+      const image =
+        url && (isPortable || (!options?.localImagesInlined && isLocal))
+          ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" />`
+          : "";
+      const figcaption = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : "";
+      if (!image && !figcaption) return "";
+      return `<figure class="video-screenshot">${image}${figcaption}</figure>`;
     },
   },
 

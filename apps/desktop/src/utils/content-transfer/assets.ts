@@ -199,25 +199,35 @@ export const readAssetBytes = async (
   }
   const resolved = stripLtohProtocol((await io.resolveLocalMediaPath(src)) || src);
   const bytes = await io.readBinaryFile(resolved);
-  const fileName = baseNameOf(resolved) || "file";
+  const fileName = resolved.split(/[\\/]/).pop() || "file";
   return { bytes, fileName, mimeType: mimeTypeOf(fileName) };
 };
 
-/**
- * 把本机图片内联为 data URI：PDF 在 data: 页面里渲染，读不到 ~/ 与本机路径。
- * 读取失败的图片保留原地址并记入 warnings。
- */
+const toAssetDataUri = ({ bytes, mimeType }: AssetBytes) =>
+  `data:${mimeType};base64,${bytesToBase64(bytes)}`;
+
+export const inlineLocalImage = async (src: string, io: AssetIo = defaultAssetIo) => {
+  const asset = await readAssetBytes(src, io);
+  if (!asset.bytes.length || !asset.mimeType.startsWith("image/"))
+    throw new Error("无效的图片资源");
+  return toAssetDataUri(asset);
+};
+
+/** 把本机图片内联为 data URI；读取失败的图片保留原地址并记入 warnings。 */
 export const inlineLocalImages = async (
   content: Descendant[],
   io: AssetIo = defaultAssetIo
 ): Promise<{ content: Descendant[]; warnings: string[] }> => {
   const warnings: string[] = [];
   const inlined = new Map<string, string>();
-  for (const { url, kind } of collectAssetUrls(content)) {
-    if (kind !== "image" || !isPortableAssetSource(url) || isDataUri(url)) continue;
+  const imageSources = new Set<string>();
+  mapAssetUrls(content, (url, kind) => {
+    if (kind === "image" && isPortableAssetSource(url) && !isDataUri(url)) imageSources.add(url);
+    return undefined;
+  });
+  for (const url of imageSources) {
     try {
-      const { bytes, mimeType } = await readAssetBytes(url, io);
-      inlined.set(url, `data:${mimeType};base64,${bytesToBase64(bytes)}`);
+      inlined.set(url, toAssetDataUri(await readAssetBytes(url, io)));
     } catch (error) {
       warnings.push(`图片读取失败（${url}）：${error instanceof Error ? error.message : error}`);
     }

@@ -275,13 +275,33 @@ describe("导出包", () => {
 });
 
 describe("PDF 图片内联", () => {
-  it("本机图片转 data URI，远程与读取失败的保留原地址", async () => {
-    const io = fakeIo({ "/home/me/a.png": new Uint8Array([137, 80]) });
-    const content = doc(image("~/a.png"), image("https://cdn/b.png"), image("/missing.png"));
+  it("本机视频截帧与图片转 data URI，远程与读取失败的保留原地址", async () => {
+    const io = fakeIo({
+      "/home/me/a.png": new Uint8Array([137, 80]),
+      "/home/me/.editor/resources/frame.png": new Uint8Array([78, 71]),
+    });
+    const content = doc(
+      image("~/a.png"),
+      { type: "file-attachment", filePath: "~/.editor/resources/frame.png", children: [text("")] },
+      {
+        type: "video-screenshot",
+        url: "~/.editor/resources/frame.png",
+        time: 60,
+        caption: "",
+        children: [text("")],
+      },
+      image("https://cdn/b.png"),
+      image("/missing.png")
+    );
     const result = await inlineLocalImages(content, io);
-    const urls = result.content.map(node => (node as unknown as { url: string }).url);
-    expect(urls[0]).toBe("data:image/png;base64,iVA=");
-    expect(urls.slice(1)).toEqual(["https://cdn/b.png", "/missing.png"]);
+    const urls = collectAssetUrls(result.content).map(({ url }) => url);
+    expect(urls).toEqual([
+      "data:image/png;base64,iVA=",
+      "~/.editor/resources/frame.png",
+      "data:image/png;base64,Tkc=",
+      "https://cdn/b.png",
+      "/missing.png",
+    ]);
     expect(result.warnings).toHaveLength(1);
   });
 });

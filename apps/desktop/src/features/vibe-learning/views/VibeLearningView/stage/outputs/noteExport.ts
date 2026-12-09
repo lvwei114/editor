@@ -107,10 +107,10 @@ export async function exportNoteEpub(content: Descendant[], title: string) {
 
 export async function exportNotePdf(content: Descendant[], title: string) {
   try {
-    const metadata = buildDefaultEpubMetadata({ content, title });
     const result = await exportSlateToPdfWithDialog({
       content,
-      metadata,
+      metadata: { title, exportDate: new Date() },
+      includeCover: true,
       defaultFileName: sanitizeFileName(title, "笔记"),
     });
 

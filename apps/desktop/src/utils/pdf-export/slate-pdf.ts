@@ -4,36 +4,15 @@ import { exportPdfWithDialog } from "@/commands";
 import type { PdfExportPayload, PdfExportResult } from "@/types";
 import { sanitizeFileName } from "@/utils/file-name";
 import { buildPdfHtml, processCodeBlocks } from "@/utils/pdf-html-builder";
+import type { PdfCoverMetadata } from "./cover";
 
 export interface ExportSlateToPdfInput {
   content: Descendant[];
   contentId?: number;
-  metadata: {
-    title: string;
-    author?: string;
-    description?: string;
-    coverImageSrc?: string;
-  };
+  metadata: PdfCoverMetadata;
+  includeCover?: boolean;
   defaultFileName?: string;
 }
-
-const buildPdfHtmlWithCover = (html: string, coverImageSrc?: string) => {
-  if (!coverImageSrc) return html;
-
-  const coverPage = `
-    <div style="
-      page-break-after: always;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-    ">
-      <img src="${coverImageSrc}" alt="封面" style="max-width: 100%; max-height: 100%; object-fit: contain;" />
-    </div>
-  `;
-
-  return coverPage + html;
-};
 
 export const exportSlateToPdfWithDialog = async (
   input: ExportSlateToPdfInput
@@ -44,13 +23,13 @@ export const exportSlateToPdfWithDialog = async (
     title: input.metadata.title,
     author: input.metadata.author,
     chapterBreak: true,
+    cover: input.includeCover || input.metadata.coverImageSrc?.trim() ? input.metadata : undefined,
   });
 
   const processedHtml = processCodeBlocks(bodyHtml, "adaptive");
-  const finalHtml = buildPdfHtmlWithCover(processedHtml, input.metadata.coverImageSrc);
 
   const payload: PdfExportPayload = {
-    html: finalHtml,
+    html: processedHtml,
     styles,
     metadata: {
       title: input.metadata.title,

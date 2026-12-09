@@ -1,6 +1,8 @@
 import { escapeHtml } from "@tau/shared/escape-html";
 import { BrowserWindow, dialog } from "electron";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { PdfExportPayload, PdfExportResult } from "@/types/pdf-export";
 
 /**
@@ -17,8 +19,8 @@ const PDF_PRINT_CSS = `
     break-inside: avoid;
   }
 
-  /* H1 章节换页（可选） */
-  .chapter-break h1 {
+  /* 已由封面、目录或外层章节分页的起始标题不再换页。 */
+  .chapter-break h1:not(.pdf-cover h1, body > h1:first-child, .pdf-cover + h1, .pdf-toc + h1, body > section > h1:first-child) {
     page-break-before: always;
     break-before: always;
   }
@@ -110,19 +112,24 @@ const buildPdfHtml = (payload: PdfExportPayload): string => {
 
   // 添加章节换页类
   const bodyClass = options.chapterBreak ? "chapter-break" : "";
+  const paper = getPaperSizeInInch(options.pageSize, options.landscape);
+  const margins = resolvePdfMargins(options.margins);
+  const printableHeight = Math.max(0, paper.height - margins.top - margins.bottom);
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; font-src data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>${escapeHtml(metadata.title)}</title>
   ${metadata.author ? `<meta name="author" content="${escapeHtml(metadata.author)}">` : ""}
   ${metadata.subject ? `<meta name="subject" content="${escapeHtml(metadata.subject)}">` : ""}
   ${metadata.keywords ? `<meta name="keywords" content="${escapeHtml(metadata.keywords)}">` : ""}
 
   <!-- 基础样式 -->
-  <style>${styles}</style>
+  <style>:root { --pdf-printable-height: ${printableHeight}in; }
+${styles}</style>
 
   <!-- PDF 打印样式 -->
   <style>${PDF_PRINT_CSS}</style>
@@ -195,7 +202,7 @@ const applyAdaptiveCodeBlockBreaks = async (win: BrowserWindow, payload: PdfExpo
     (paper.height - marginsInInch.top - marginsInInch.bottom) * 96
   );
 
-  await win.webContents.executeJavaScript(`
+  await win.webContents.mainFrame.executeJavaScript(`
     (() => {
       const printableHeightPx = ${JSON.stringify(printableHeightPx)};
 
@@ -261,93 +268,123 @@ const applyAdaptiveCodeBlockBreaks = async (win: BrowserWindow, payload: PdfExpo
   `);
 };
 
-/**
- * 等待页面渲染完成
- * 包括字体加载、MathJax 渲染等
- */
-const waitForPageReady = async (win: BrowserWindow): Promise<void> => {
-  await win.webContents.executeJavaScript(`
-    new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (!settled) {
-          settled = true;
-          resolve(true);
-        }
-      };
-
-      const timeoutId = setTimeout(finish, 8000);
-      const waitDom = document.readyState === "complete"
-        ? Promise.resolve()
-        : new Promise((domResolve) => {
-            window.addEventListener("load", () => domResolve(), { once: true });
-          });
-      const waitFonts = document.fonts?.ready
-        ? Promise.resolve(document.fonts.ready).catch(() => undefined)
-        : Promise.resolve();
-
-      Promise.all([waitDom, waitFonts])
-        .then(() => {
-          if (window.MathJax?.typesetPromise) {
-            return window.MathJax.typesetPromise().catch(() => undefined);
-          }
-          return undefined;
-        })
-        .finally(() => {
-          clearTimeout(timeoutId);
-          setTimeout(finish, 200);
-        });
-    })
-  `);
+const loadPdfDocument = async (win: BrowserWindow, path: string) => {
+  // loadFile 等待远程资源；DOM 就绪后由我们自己限制图片等待时间。
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  win.webContents.once("dom-ready", resolve);
+  const timeout = setTimeout(() => reject(new Error("PDF document load timed out")), 10_000);
+  const loadPromise = win.loadFile(path);
+  try {
+    await Promise.race([promise, loadPromise]);
+  } finally {
+    clearTimeout(timeout);
+    win.webContents.removeListener("dom-ready", resolve);
+    void loadPromise.catch(() => undefined);
+  }
 };
 
-/**
- * 导出 PDF（带保存对话框）
- */
+const waitForPageReady = async (win: BrowserWindow) => {
+  // WebContents.executeJavaScript 等待整页 load，直接在已就绪的主 frame 中运行。
+  const readiness = await win.webContents.mainFrame.executeJavaScript(`
+      (async () => {
+        let failed = 0;
+        let timedOut = 0;
+        const pending = new Set(document.images);
+        const waitImage = async image => {
+          let timer;
+          try {
+            if (image.loading === "lazy") image.loading = "eager";
+            const outcome = await Promise.race([
+              image.decode().then(() => "decoded", () => "failed"),
+              new Promise(resolve => { timer = setTimeout(() => resolve("timeout"), 5000); }),
+            ]);
+            if (!pending.delete(image)) return;
+            if (outcome === "decoded") return;
+            if (outcome === "timeout") timedOut++;
+            else failed++;
+            image.remove();
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+        const waitLayout = async () => {
+          await document.fonts?.ready;
+          await window.MathJax?.typesetPromise?.();
+        };
+        let timer;
+        const pageTimedOut = await Promise.race([
+          Promise.all([
+            ...Array.from(pending, waitImage),
+            waitLayout().catch(() => undefined),
+          ]).then(() => false),
+          new Promise(resolve => { timer = setTimeout(() => resolve(true), 8000); }),
+        ]);
+        clearTimeout(timer);
+        timedOut += pending.size;
+        for (const image of pending) image.remove();
+        pending.clear();
+        return { failed, timedOut, pageTimedOut };
+      })()
+    `);
+  if (
+    !readiness ||
+    typeof readiness !== "object" ||
+    !("failed" in readiness) ||
+    typeof readiness.failed !== "number" ||
+    !("timedOut" in readiness) ||
+    typeof readiness.timedOut !== "number" ||
+    !("pageTimedOut" in readiness) ||
+    typeof readiness.pageTimedOut !== "boolean"
+  )
+    throw new Error("PDF renderer returned invalid readiness diagnostics");
+  return {
+    failed: readiness.failed,
+    timedOut: readiness.timedOut,
+    pageTimedOut: readiness.pageTimedOut,
+  };
+};
+
+/** 导出 PDF（带保存对话框） */
 export const exportPdfWithDialog = async (payload: PdfExportPayload): Promise<PdfExportResult> => {
   const warnings: string[] = [];
-
-  // 1. 显示保存对话框
-  const defaultFileName = ensurePdfExtension(
-    payload.defaultFileName || payload.metadata.title || "未命名文档"
-  );
-
-  const result = await dialog.showSaveDialog({
-    title: "导出 PDF",
-    defaultPath: defaultFileName,
-    filters: [{ name: "PDF 文件", extensions: ["pdf"] }],
-  });
-
-  if (result.canceled || !result.filePath) {
-    return {
-      canceled: true,
-      filePath: null,
-      warnings: [],
-    };
-  }
-
-  // 2. 构建 HTML
-  const html = buildPdfHtml(payload);
-
-  // 3. 创建隐藏窗口
-  const win = new BrowserWindow({
-    show: false,
-    width: 794, // A4 宽度（像素，96 DPI）
-    height: 1123, // A4 高度（像素，96 DPI）
-    webPreferences: {
-      offscreen: true,
-      nodeIntegration: false,
-      contextIsolation: true,
-    },
-  });
-
+  let win: BrowserWindow | undefined;
+  let tempDir: string | undefined;
+  let tempHtmlPath: string | undefined;
   try {
-    // 4. 加载 HTML
-    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-    await win.loadURL(dataUrl);
+    const result = await dialog.showSaveDialog({
+      title: "导出 PDF",
+      defaultPath: ensurePdfExtension(
+        payload.defaultFileName || payload.metadata.title || "未命名文档"
+      ),
+      filters: [{ name: "PDF 文件", extensions: ["pdf"] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true, filePath: null, warnings };
 
-    // 5. 等待渲染完成
-    await waitForPageReady(win);
+    console.info("[pdf-export] Starting PDF export");
+    tempDir = await mkdtemp(join(tmpdir(), "tau-pdf-"));
+    tempHtmlPath = join(tempDir, "document.html");
+    await writeFile(tempHtmlPath, buildPdfHtml(payload), { flag: "wx", mode: 0o600 });
+
+    win = new BrowserWindow({
+      show: false,
+      width: 794, // A4 宽度（像素，96 DPI）
+      height: 1123, // A4 高度（像素，96 DPI）
+      webPreferences: {
+        offscreen: true,
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    win.webContents.on("will-navigate", event => event.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    await loadPdfDocument(win, tempHtmlPath);
+
+    const { failed, timedOut, pageTimedOut } = await waitForPageReady(win);
+    if (failed || timedOut) {
+      console.warn("[pdf-export] Skipped images that could not be decoded", { failed, timedOut });
+      warnings.push(`部分 PDF 图片未能加载（失败 ${failed} 张，超时 ${timedOut} 张）`);
+    }
+    if (pageTimedOut) console.warn("[pdf-export] Page readiness timed out");
 
     if (payload.options.codeBlockBreak?.strategy === "adaptive") {
       await applyAdaptiveCodeBlockBreaks(win, payload);
@@ -379,6 +416,7 @@ export const exportPdfWithDialog = async (payload: PdfExportPayload): Promise<Pd
     };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error("[pdf-export] PDF export failed:", error);
     warnings.push(`PDF 生成失败: ${errorMessage}`);
 
     return {
@@ -387,7 +425,16 @@ export const exportPdfWithDialog = async (payload: PdfExportPayload): Promise<Pd
       warnings,
     };
   } finally {
-    // 8. 清理窗口
-    win.close();
+    try {
+      if (win && !win.isDestroyed()) win.destroy();
+    } catch (error) {
+      console.warn("[pdf-export] Failed to close print window:", error);
+    }
+    try {
+      if (tempHtmlPath) await rm(tempHtmlPath, { force: true });
+      if (tempDir) await rmdir(tempDir);
+    } catch (error) {
+      console.warn("[pdf-export] Failed to remove temporary HTML:", error);
+    }
   }
 };

@@ -9,10 +9,11 @@ import type { CitationJumpRequest } from "../stage/MarkdownReader";
 
 interface AudioPreviewProps {
   resource: VLResource;
+  visible?: boolean;
   jumpTarget?: CitationJumpRequest | null;
 }
 
-const AudioPreview: React.FC<AudioPreviewProps> = ({ resource, jumpTarget }) => {
+const AudioPreview: React.FC<AudioPreviewProps> = ({ resource, jumpTarget, visible = true }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const segments = resource.transcriptSegments;
@@ -31,7 +32,7 @@ const AudioPreview: React.FC<AudioPreviewProps> = ({ resource, jumpTarget }) => 
     setMediaRef: setSyncMediaRef,
     segmentRefsMap,
   });
-  const attachMedia = useNotebookMediaLocator(resource.id, true, setMediaRef);
+  const attachMedia = useNotebookMediaLocator(resource.id, visible, setMediaRef);
 
   return (
     <div className="flex h-full flex-col">

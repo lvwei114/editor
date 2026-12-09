@@ -1,6 +1,8 @@
 import type { Descendant } from "slate";
 import { htmlSerializerRegistry } from "@/utils/html-serializers";
 import { inlineLocalImages } from "@/utils/content-transfer/assets";
+import { stripVideoTimestamps } from "@/utils/content-transfer/video-timestamps";
+import { buildPdfCover, type PdfCoverMetadata } from "@/utils/pdf-export/cover";
 
 /**
  * PDF 导出的基础样式
@@ -54,6 +56,77 @@ img {
 .image-container .image {
   display: block;
   margin: 0 auto;
+}
+
+.video-screenshot {
+  break-inside: avoid;
+  margin: 1em 0;
+  text-align: center;
+}
+
+.video-screenshot img {
+  max-width: 100%;
+  height: auto;
+}
+
+.video-screenshot figcaption {
+  margin-top: 0.35em;
+  color: #525252;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.video-timestamp {
+  display: inline-block;
+  padding: 0 0.35em;
+  border: 1px solid #d4d4d4;
+  border-radius: 0.3em;
+  font-size: 0.9em;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pdf-cover {
+  box-sizing: border-box;
+  min-height: calc(var(--pdf-printable-height, 180mm) - 2.4em - 3px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75em;
+  padding: 1em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  page-break-after: always;
+  break-after: page;
+}
+
+.pdf-cover img {
+  max-width: 100%;
+  max-height: calc(var(--pdf-printable-height, 180mm) * 0.45);
+  object-fit: contain;
+}
+
+.pdf-cover h1,
+.pdf-cover p,
+.pdf-cover hr {
+  max-width: 100%;
+  margin: 0;
+}
+
+.pdf-cover p {
+  color: #525252;
+}
+
+.pdf-cover .pdf-cover-description {
+  max-width: min(100%, 42ch);
+  white-space: pre-line;
+}
+
+.pdf-cover hr {
+  width: 3em;
+  border-top: 1px solid #a3a3a3;
 }
 
 a {
@@ -346,16 +419,19 @@ export const buildPdfHtml = async (options: {
   title: string;
   author?: string;
   chapterBreak?: boolean;
+  cover?: PdfCoverMetadata;
   additionalStyles?: string;
 }): Promise<{ html: string; styles: string }> => {
-  const { content, additionalStyles = "" } = options;
+  const { content, cover, additionalStyles = "" } = options;
 
-  // 1. 使用 htmlSerializerRegistry 序列化内容（PDF 页面从 data: 地址加载，本机图片须先内联）
-  const { content: printable, warnings } = await inlineLocalImages(content);
+  // 1. PDF 在独立窗口里打印，应用本机资源须先内联，同时移除交互式视频时间戳。
+  const { content: printable, warnings } = await inlineLocalImages(stripVideoTimestamps(content));
   if (warnings.length > 0) console.warn("PDF 图片内联警告:", warnings);
   const tailwindCssCollector: string[] = [];
   const bodyHtml = await htmlSerializerRegistry.serializeAsync(printable, {
     theme: "light",
+    localImagesInlined: true,
+    omitVideoTimestamps: true,
     tailwindCssCollector,
   });
 
@@ -366,7 +442,7 @@ export const buildPdfHtml = async (options: {
   const combinedStyles = [PDF_BASE_STYLES, tailwindStyles, additionalStyles].join("\n\n");
 
   return {
-    html: bodyHtml,
+    html: cover ? `${await buildPdfCover(cover)}${bodyHtml}` : bodyHtml,
     styles: combinedStyles,
   };
 };

@@ -16,6 +16,7 @@ import {
   Check,
   Clapperboard,
   FileText,
+  Columns2,
   FolderOpen,
   Globe,
   MoreHorizontal,
@@ -51,7 +52,7 @@ import {
   type UpgradeMode,
 } from "./upgradeCounts";
 import { useIndexUpgrade } from "./useIndexUpgrade";
-import { isDocument, openResourceExternally, resourceIcon } from "../resourceKinds";
+import { canOpenInStage, isDocument, openResourceExternally, resourceIcon } from "../resourceKinds";
 import type { AddResourceTab } from "../AddResourceModal";
 import type { NotebookChatScope } from "../useNotebookChatScope";
 const t = notebookTranslator.t;
@@ -132,6 +133,8 @@ interface ResourceRowProps {
   percent: number | null;
   error?: string;
   active: boolean;
+  pinned: boolean;
+  onTogglePinned: (resource: VLResource) => void;
   scopeReady: boolean;
   scopeChecked: boolean;
   showCheckboxAlways: boolean;
@@ -272,6 +275,14 @@ function ResourceRow(props: ResourceRowProps) {
       onClick={() => props.onOpen(resource, status)}
       menu={
         <>
+          {(props.pinned || canOpenInStage(resource)) && (
+            <Menu.Item
+              icon={<Columns2 className="size-4" strokeWidth={1.75} />}
+              onSelect={() => props.onTogglePinned(resource)}
+            >
+              {t(props.pinned ? "resource.unpin" : "resource.pin")}
+            </Menu.Item>
+          )}
           {!busy && (
             <Menu.Item
               icon={<RotateCw className="size-4" strokeWidth={1.75} />}
@@ -322,6 +333,8 @@ interface ResourceGroupProps {
   resources: VLResource[];
   cardMap?: Map<number, VLResourceCardSummary>;
   activeResourceId: number | null;
+  pinnedResourceId: number | null;
+  onTogglePinned: (resource: VLResource) => void;
   scope?: NotebookChatScope;
   onOpen: (resource: VLResource, status: VLResourceStatus) => void;
   onAdd: (tab?: AddResourceTab) => void;
@@ -638,6 +651,8 @@ export const ResourceGroup = forwardRef<ResourceGroupRef, ResourceGroupProps>(
                     percent={percentOf(resource.id)}
                     error={getFailure(resource.id)?.error}
                     active={resource.id === activeResourceId}
+                    pinned={resource.id === props.pinnedResourceId}
+                    onTogglePinned={props.onTogglePinned}
                     scopeReady={scope ? scope.isReady(resource) : false}
                     scopeChecked={scope ? scope.isSelected(resource.id) : true}
                     showCheckboxAlways={Boolean(scope?.isScoped)}

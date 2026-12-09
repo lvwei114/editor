@@ -1,4 +1,5 @@
 import { escapeHtml } from "@tau/shared/escape-html";
+import { formatTimestamp, type VideoTimestampElement } from "@/editor-extensions/video-ref/types";
 import { HtmlSerializer } from "../htmlSerializerRegistry";
 import { renderInlineMath } from "./mathjax-renderer";
 
@@ -14,6 +15,15 @@ export const inlineSerializers: HtmlSerializer[] = [
       const url = element.url || "#";
       return `<a href="${url}" class="link">${childrenHtml}</a>`;
     },
+  },
+
+  {
+    type: "video-timestamp",
+    isBlock: false,
+    toHtml: (element: VideoTimestampElement, _children, _parent, options) =>
+      options?.omitVideoTimestamps
+        ? ""
+        : `<span class="video-timestamp">[${escapeHtml(formatTimestamp(element.time))}]</span>`,
   },
 
   // Inline Math (using MathJax SVG for WeChat compatibility)

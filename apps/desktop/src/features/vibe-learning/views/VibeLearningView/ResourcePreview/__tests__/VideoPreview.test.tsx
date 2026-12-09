@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -50,10 +51,12 @@ const deps = {
   showError: vi.fn(),
   isRemoteUrl: (url: string) => /^https?:/.test(url),
 };
+let client: QueryClient;
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   vi.clearAllMocks();
+  client = new QueryClient();
   wire.status.mockResolvedValue(null);
   useSettingStore.setState(state => ({
     setting: {
@@ -71,33 +74,36 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  client.clear();
 });
 
 const render = (url: string) =>
   act(async () =>
     root.render(
-      <RemoteVideoDepsProvider deps={deps}>
-        <VideoPreview
-          resource={
-            {
-              id: 1,
-              projectId: 1,
-              sortIndex: 0,
-              createTime: 0,
-              updateTime: 0,
-              name: "Video",
-              originalPath: url,
-              markdownPath: null,
-              resourceType: "video",
-              fileSize: null,
-              duration: null,
-              sourceType: null,
-              sourceMetaInfo: null,
-              transcriptSegments: [],
-            } satisfies VLResource
-          }
-        />
-      </RemoteVideoDepsProvider>
+      <QueryClientProvider client={client}>
+        <RemoteVideoDepsProvider deps={deps}>
+          <VideoPreview
+            resource={
+              {
+                id: 1,
+                projectId: 1,
+                sortIndex: 0,
+                createTime: 0,
+                updateTime: 0,
+                name: "Video",
+                originalPath: url,
+                markdownPath: null,
+                resourceType: "video",
+                fileSize: null,
+                duration: null,
+                sourceType: null,
+                sourceMetaInfo: null,
+                transcriptSegments: [],
+              } satisfies VLResource
+            }
+          />
+        </RemoteVideoDepsProvider>
+      </QueryClientProvider>
     )
   );
 

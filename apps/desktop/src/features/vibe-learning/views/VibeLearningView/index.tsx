@@ -1,21 +1,20 @@
 import { notebookTranslator, useNotebookI18n } from "@/features/vibe-learning/i18n";
 /**
  * Vibe Learning 项目页（「学习台」）：一整张纸——
- * 左 = 纸内目录（资料 + 产物，开关在面包屑），中 = 阅读区（资料 / 笔记），右 = 对话。
+ * 左 = 纸内目录（资料 + 产物，开关在面包屑），中 = 阅读区（资料可与产物并排），右 = 对话。
  * 什么都没打开时对话占满中间；打开后对话退到右栏继续问。对话面板始终挂载在同一位置，
  * 切换布局不打断进行中的回答。上次打开的条目按项目记住。
  */
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CircleHelp, Loader2, RotateCcw, X } from "lucide-react";
 import { useLocalStorageState, useMemoizedFn } from "ahooks";
 import { DOCK_CHAT_MIN, clampDockChatWidth, useDockResize } from "@/hooks/useDockResize";
-import { IconButton, cn, toast } from "@tau/ui";
+import { IconButton, Segmented, cn, toast } from "@tau/ui";
 import useSettingStore from "@/stores/useSettingStore";
 import useDatabaseConnected from "@/hooks/useDatabaseConnected";
 import { ResizableAndHideableSidebar as ResizeableAndHideableSidebar } from "@tau/ui";
 import { FadeScroll } from "@tau/ui";
-import { useVibeLearningPanelStore } from "../../panelStore";
 import {
   useNotebookPluginOutputs,
   useNotebookUpdates,
@@ -64,7 +63,21 @@ type Opened =
   /** 测验集的生成过程（笔记类任务跟着笔记走） */
   | { kind: "task"; id: string };
 
+// oxlint-disable-next-line react/only-export-components -- Shared with the detail shell.
+export const NOTEBOOK_READER_MIN = 360;
+// oxlint-disable-next-line react/only-export-components -- Keep both reader minimums together.
+export const PAIRED_READER_MIN = 2 * NOTEBOOK_READER_MIN + 1;
+
 interface VibeLearningViewProps {
+  sheetWidth: number;
+  onReaderMinChange: (width: number) => void;
+  tree: {
+    width: number;
+    open: boolean;
+    overlay: boolean;
+    resize(width: number): void;
+    dismiss(): void;
+  };
   projectId: number;
   requestedChatId?: string;
   mediaRequest?: string;
@@ -75,9 +88,18 @@ interface VibeLearningViewProps {
 
 const VibeLearningView = memo((props: VibeLearningViewProps) => {
   useNotebookI18n();
-  const { projectId, requestedChatId, onChatOpened, requestedResourceId, onResourceOpened } = props;
+  const {
+    projectId,
+    requestedChatId,
+    onChatOpened,
+    requestedResourceId,
+    onResourceOpened,
+    mediaRequest,
+    sheetWidth,
+    onReaderMinChange,
+    tree,
+  } = props;
   const mainDbName = useSettingStore(state => state.setting.database.active);
-  const treeCollapsed = useVibeLearningPanelStore(s => s.collapsed);
 
   const { project, loading: projectLoading } = useVibeLearningDetail(projectId);
   const {
@@ -97,7 +119,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
   /** 引用跳转定位目标 + 跨资料跳转的返回回执 + 阅读区划词引用 */
   const [citationJump, setCitationJump] = useState<CitationJumpRequest | null>(null);
   const [jumpReturnFrom, setJumpReturnFrom] = useState<{
-    opened: Opened;
+    opened: Opened | null;
     title: string;
   } | null>(null);
   const citationSeq = useRef(0);
@@ -105,30 +127,30 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
   const [suspendedQuiz, setSuspendedQuiz] = useState<SuspendedQuizInfo | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const [treeWidth, setTreeWidth] = useLocalStorageState("vibe-learning-tree-width", {
-    defaultValue: 256,
-  });
+  const [pinnedId, setPinnedId] = useLocalStorageState<number | null>(
+    `vibe-learning-pinned-resource-${projectId}`,
+    { defaultValue: null }
+  );
+  const [compactPane, setCompactPane] = useState<"resource" | "product">("product");
   const [chatWidth, setChatWidth] = useLocalStorageState("vibe-learning-chat-width", {
     defaultValue: DOCK_CHAT_MIN,
   });
   // 旧版本存下的宽度可能低于新下限，读出时统一夹紧
   const dockWidth = clampDockChatWidth(chatWidth ?? DOCK_CHAT_MIN);
-  const [chatOpen, setChatOpen] = useLocalStorageState("vibe-learning-chat-open", {
-    defaultValue: true,
-  });
-  useEffect(() => {
-    if (!requestedChatId) return;
-    useChatSessionStore
-      .getState()
-      .setCurrent({ scope: "vibe-learning-chat", domainRef: String(projectId) }, requestedChatId);
-    setChatOpen(true);
-    onChatOpened?.();
-  }, [requestedChatId, projectId, onChatOpened, setChatOpen]);
+  const [preferredChatOpen, setPreferredChatOpen] = useLocalStorageState(
+    "vibe-learning-chat-open",
+    {
+      defaultValue: true,
+    }
+  );
   const [opened, setOpened] = useLocalStorageState<Opened | null>(
     `vibe-learning-opened-${mainDbName}-${projectId}`,
     { defaultValue: null }
   );
-  const [activePdfStatus, setActivePdfStatus] = useState<PdfStageLiveStatus | null>(null);
+  const [pdfReading, setPdfReading] = useState<{
+    resourceId: number;
+    status: PdfStageLiveStatus;
+  } | null>(null);
   const [preferredExcerptNoteId, setPreferredExcerptNoteId] = useLocalStorageState<number | null>(
     `vibe-learning-excerpt-note-${mainDbName}-${projectId}`,
     { defaultValue: null }
@@ -144,7 +166,6 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
   const generationRef = useRef<GenerationHostRef>(null);
   const resourceGroupRef = useRef<ResourceGroupRef>(null);
   const outputRef = useRef<OutputGroupRef>(null);
-  const startDockResize = useDockResize(dockWidth, setChatWidth);
   const chatScope = useNotebookChatScope(mainDbName, projectId, resources);
   const isDbConnected = useDatabaseConnected();
   const readyIdsKey = useMemo(
@@ -193,7 +214,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     opened?.kind === "task" ? s.tasks[opened.id] : undefined
   );
   const showTrace = !!noteTask && (traceView ?? noteTask.status !== "succeeded");
-  const hasStage =
+  const hasOpenedStage =
     !loading &&
     (opened?.kind === "new-note" ||
       openedResource !== null ||
@@ -201,6 +222,55 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
       openedPluginOutput !== null ||
       (pluginTask !== undefined && pluginTask.status !== "succeeded") ||
       !!openedTask);
+
+  const pinnedResource = resources.find(r => r.id === pinnedId && canOpenInStage(r));
+  // 资料之间单开：目录打开另一份音视频时，不保留隐藏的播放器或字幕监听。
+  const readerResource = (hasOpenedStage && openedResource) || pinnedResource;
+  const readerResourceId = readerResource?.id;
+  const handlePdfStatusChange = useCallback(
+    (status: PdfStageLiveStatus | null) => {
+      setPdfReading(
+        status && readerResourceId !== undefined ? { resourceId: readerResourceId, status } : null
+      );
+    },
+    [readerResourceId]
+  );
+  const hasProduct = hasOpenedStage && !openedResource;
+  const paired = !!pinnedResource && hasProduct;
+  const hasStage = hasOpenedStage || !!readerResource;
+  const readerMin = paired ? PAIRED_READER_MIN : NOTEBOOK_READER_MIN;
+  const compact = paired && sheetWidth < readerMin;
+  const showResource = !compact || compactPane === "resource";
+  const showProduct = !compact || compactPane === "product";
+  useLayoutEffect(() => onReaderMinChange(readerMin), [onReaderMinChange, readerMin]);
+  const dockedTreeWidth = tree.open && !tree.overlay ? tree.width : 0;
+  const canDockChat = sheetWidth >= dockedTreeWidth + readerMin + dockWidth;
+  const [overlayChatOpen, setOverlayChatOpen] = useState(false);
+  useEffect(() => {
+    if (canDockChat) setOverlayChatOpen(false);
+  }, [canDockChat]);
+  const chatOpen = canDockChat ? !!preferredChatOpen : overlayChatOpen;
+  useEffect(() => {
+    if (!requestedChatId) return;
+    useChatSessionStore
+      .getState()
+      .setCurrent({ scope: "vibe-learning-chat", domainRef: String(projectId) }, requestedChatId);
+    setPreferredChatOpen(true);
+    setOverlayChatOpen(!canDockChat);
+    onChatOpened?.();
+  }, [requestedChatId, projectId, onChatOpened, setPreferredChatOpen, canDockChat]);
+  const startDockResize = useDockResize(dockWidth, width => {
+    setChatWidth(Math.min(width, sheetWidth - dockedTreeWidth - readerMin));
+  });
+  useEffect(() => {
+    if (
+      !loading &&
+      project?.id === projectId &&
+      pinnedId != null &&
+      !resources.some(r => r.id === pinnedId)
+    )
+      setPinnedId(null);
+  }, [loading, project, projectId, pinnedId, resources, setPinnedId]);
 
   // 后台任务建产物 / 落库后刷新列表（离开页面期间完成的，回来时也会拉到最新）
   useEffect(() => {
@@ -221,10 +291,17 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
   // 加载完成后，记住的条目已不存在则清掉
   useEffect(() => {
     if (opened?.kind === "plugin-output" && !pluginOutputsReady) return;
-    if (!loading && opened && opened.kind !== "new-note" && !hasStage) setOpened(null);
-  }, [loading, opened, hasStage, pluginOutputsReady, setOpened]);
+    if (!loading && opened && opened.kind !== "new-note" && !hasOpenedStage) setOpened(null);
+  }, [loading, opened, hasOpenedStage, pluginOutputsReady, setOpened]);
 
-  const openStage = useMemoizedFn((next: Opened) => {
+  const dismissOverlays = useMemoizedFn(() => {
+    tree.dismiss();
+    setOverlayChatOpen(false);
+  });
+
+  const openStage = useMemoizedFn((next: Opened | null) => {
+    dismissOverlays();
+    setCompactPane(next?.kind === "resource" ? "resource" : "product");
     setStageKey(k => k + 1);
     setTraceView(null);
     setCitationJump(null);
@@ -259,15 +336,19 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
       toast.info(t("citation.unavailable"));
       return;
     }
-    const isSameResource = opened?.kind === "resource" && opened.id === resource.id;
-    if (!isSameResource) {
-      if (opened?.kind === "resource" && openedResource) {
-        setJumpReturnFrom({ opened, title: openedResource.name });
-      } else if (opened?.kind === "note" && openedNote) {
-        setJumpReturnFrom({ opened, title: openedNote.title || t("common.untitledNote") });
-      } else {
-        setJumpReturnFrom(null);
-      }
+    dismissOverlays();
+    if (resource.id === readerResource?.id) {
+      if (compact) setCompactPane("resource");
+    } else {
+      const returnTitle =
+        openedResource?.name ??
+        (openedNote ? openedNote.title || t("common.untitledNote") : undefined) ??
+        (hasProduct ? t("stage.product") : readerResource?.name);
+      setJumpReturnFrom(
+        returnTitle
+          ? { opened: hasOpenedStage ? (opened ?? null) : null, title: returnTitle }
+          : null
+      );
       setStageKey(k => k + 1);
       setTraceView(null);
       setOpened({ kind: "resource", id: resource.id });
@@ -277,8 +358,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
 
   useEffect(() => {
     setChatQuote(null);
-    setActivePdfStatus(null);
-  }, [mainDbName, projectId, opened?.kind, openedId]);
+  }, [mainDbName, projectId, opened?.kind, openedId, readerResource?.id]);
 
   useEffect(() => {
     setSuspendedQuiz(null);
@@ -303,7 +383,8 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
 
   const handleAskQuote = useMemoizedFn((quote: NotebookChatQuote) => {
     setChatQuote(quote);
-    setChatOpen(true);
+    if (canDockChat) setPreferredChatOpen(true);
+    else setOverlayChatOpen(true);
   });
 
   const handleExcerptQuote = useMemoizedFn<ReadingExcerptHandler>(
@@ -348,15 +429,50 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     outputRef.current?.endQuiz();
   });
 
-  useEffect(() => {
-    if (loading || requestedResourceId === undefined) return;
-    if (resources.some(resource => resource.id === requestedResourceId))
-      openStage({ kind: "resource", id: requestedResourceId });
+  const togglePinned = useMemoizedFn((resource: VLResource) => {
+    dismissOverlays();
+    if (pinnedId === resource.id) {
+      setPinnedId(null);
+      if (!openedResource) setCitationJump(null);
+      return;
+    }
+    if (!canOpenInStage(resource)) return;
+    if (opened?.kind === "resource" && opened.id !== resource.id) openStage(null);
+    if (readerResource?.id !== resource.id) setCitationJump(null);
+    setPinnedId(resource.id);
+    setCompactPane(sheetWidth < PAIRED_READER_MIN ? "resource" : "product");
+  });
+
+  const handledResourceRequest = useRef<{ id: number; mediaRequest?: string } | null>(null);
+  const handleResourceRequest = useMemoizedFn((id: number) => {
+    const resource = resources.find(item => item.id === id);
+    if (resource && mediaRequest && hasProduct && canOpenInStage(resource)) {
+      dismissOverlays();
+      if (readerResource?.id !== id) setCitationJump(null);
+      setPinnedId(id);
+      setCompactPane("resource");
+    } else if (resource) {
+      openStage({ kind: "resource", id });
+    }
     onResourceOpened?.();
-  }, [loading, requestedResourceId, props.mediaRequest, onResourceOpened, resources, openStage]);
+  });
+  useEffect(() => {
+    if (requestedResourceId === undefined) {
+      handledResourceRequest.current = null;
+      return;
+    }
+    if (loading) return;
+    const previous = handledResourceRequest.current;
+    if (previous?.id === requestedResourceId && previous.mediaRequest === mediaRequest) return;
+    handledResourceRequest.current = { id: requestedResourceId, mediaRequest };
+    handleResourceRequest(requestedResourceId);
+  }, [loading, requestedResourceId, mediaRequest, handleResourceRequest]);
 
   const openResource = useMemoizedFn((resource: VLResource, status?: VLResourceStatus) => {
-    if (status === "failed" || canOpenInStage(resource))
+    if (paired && resource.id === pinnedId) {
+      dismissOverlays();
+      setCompactPane("resource");
+    } else if (status === "failed" || canOpenInStage(resource))
       openStage({ kind: "resource", id: resource.id });
     else void openResourceExternally(resource); // 尚未转换出文本的文档：交给系统默认程序
   });
@@ -408,6 +524,17 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     openStage({ kind: "note", id });
   });
 
+  useEffect(() => {
+    if (
+      openedTask?.kind === "organize" &&
+      openedTask.status === "succeeded" &&
+      openedTask.noteId !== undefined &&
+      notes.some(note => note.id === openedTask.noteId)
+    ) {
+      openStage({ kind: "note", id: openedTask.noteId });
+    }
+  }, [openedTask, notes, openStage]);
+
   const closeStage = useMemoizedFn(() => {
     setOpened(null);
     setCitationJump(null);
@@ -428,7 +555,10 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     resourceGroupRef.current?.openUpgrade(mode)
   );
   const openSearch = useMemoizedFn(() => setSearchOpen(true));
-  const toggleChat = useMemoizedFn(() => setChatOpen(prev => !prev));
+  const toggleChat = useMemoizedFn(() => {
+    if (canDockChat) setPreferredChatOpen(prev => !prev);
+    else setOverlayChatOpen(prev => !prev);
+  });
 
   const workspaceValue = useMemo(
     () =>
@@ -496,13 +626,15 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     );
   }
 
-  const dockChat = hasStage;
-  const activeReading: ActiveReadingContext | null = openedResource
+  const dockChat = hasStage && canDockChat;
+  const activeResource = showResource && (!openedNote || !showProduct) ? readerResource : null;
+  const activePdfStatus = pdfReading?.resourceId === activeResource?.id ? pdfReading?.status : null;
+  const activeReading: ActiveReadingContext | null = activeResource
     ? {
         kind: "resource",
-        id: openedResource.id,
-        title: openedResource.name,
-        resourceType: openedResource.resourceType,
+        id: activeResource.id,
+        title: activeResource.name,
+        resourceType: activeResource.resourceType,
         ...(activePdfStatus
           ? {
               currentPage: activePdfStatus.currentPage,
@@ -522,7 +654,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
 
   return (
     <NotebookWorkspaceProvider value={workspaceValue}>
-      <div className="flex h-full min-h-0 w-full flex-col px-4 pt-1 pb-4">
+      <>
         <div className="bg-surface shadow-card rounded-tau-lg relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {suspendedQuiz && (
             <div className="border-line-2 bg-accent-soft/45 text-tau-micro text-ink-1 flex shrink-0 items-center gap-2 border-b px-4 py-1.5">
@@ -558,15 +690,25 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* 左：纸内目录 */}
             <ResizeableAndHideableSidebar
-              width={treeWidth ?? 256}
-              onWidthChange={setTreeWidth}
-              open={!treeCollapsed}
+              width={tree.width}
+              onWidthChange={width => {
+                if (!tree.overlay && width !== tree.width) tree.resize(width);
+              }}
+              open={tree.open}
               sidebarPosition="left"
-              minWidth={220}
-              maxWidth={420}
-              disableResize={treeCollapsed}
+              minWidth={tree.overlay && sheetWidth > 0 ? Math.min(220, sheetWidth) : 220}
+              maxWidth={
+                tree.overlay
+                  ? Math.min(420, sheetWidth || 420)
+                  : Math.min(420, sheetWidth - readerMin)
+              }
+              disableResize={!tree.open || tree.overlay}
               showDivider
-              className="h-full"
+              className={cn(
+                "h-full shrink-0",
+                tree.overlay && "bg-surface shadow-float absolute inset-y-0 left-0 z-30 max-w-full",
+                !tree.open && "invisible"
+              )}
             >
               <FadeScroll className="h-full py-3 pr-1 pl-2.5">
                 <SourceRow projectId={projectId} />
@@ -576,15 +718,18 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
                   mainDbName={mainDbName}
                   resources={resources}
                   cardMap={resourceCardMap}
-                  activeResourceId={openedResource?.id ?? null}
+                  activeResourceId={readerResource?.id ?? null}
+                  pinnedResourceId={pinnedId ?? null}
+                  onTogglePinned={togglePinned}
                   scope={chatScope}
                   onOpen={openResource}
                   onAdd={tab => setAddTab(tab ?? "file")}
                   onOpenSearch={() => setSearchOpen(true)}
                   onResourcesChange={refreshResources}
-                  onDeleted={id =>
-                    opened?.kind === "resource" && opened.id === id && setOpened(null)
-                  }
+                  onDeleted={id => {
+                    if (opened?.kind === "resource" && opened.id === id) closeStage();
+                    if (pinnedId === id) setPinnedId(null);
+                  }}
                 />
                 <div className="h-3" />
                 <OutputGroup
@@ -629,120 +774,151 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
 
             {/* 中：阅读区 */}
             {hasStage && (
-              <div className="min-w-0 flex-1">
-                {openedTask ? (
-                  <TaskStage
-                    onShowProduct={
-                      openedTask.kind === "organize" && openedTask.noteId !== undefined
-                        ? openOrganizedNote
-                        : undefined
-                    }
-                    task={openedTask}
-                    chatOpen={!!chatOpen}
-                    onToggleChat={toggleChat}
-                    onClose={closeStage}
-                    onStartQuiz={
-                      openedTask.quizSetId !== undefined
-                        ? () => outputRef.current?.startQuiz(openedTask.quizSetId as number)
-                        : undefined
-                    }
-                  />
-                ) : showTrace && noteTask ? (
-                  <TaskStage
-                    task={noteTask}
-                    chatOpen={!!chatOpen}
-                    onToggleChat={toggleChat}
-                    onClose={closeStage}
-                    onShowProduct={
-                      openedNote || openedPluginOutput
-                        ? () => {
-                            setTraceView(false);
-                            setStageKey(k => k + 1);
-                          }
-                        : undefined
-                    }
-                  />
-                ) : openedResource ? (
-                  <ResourceStage
-                    key={`s${stageKey}`}
-                    resources={resources}
-                    resource={openedResource}
-                    projectId={projectId}
-                    mainDbName={mainDbName}
-                    chatOpen={!!chatOpen}
-                    onToggleChat={toggleChat}
-                    onClose={closeStage}
-                    onGenerate={generate}
-                    onGenerateOutput={(output, resourceId) =>
-                      generationRef.current?.openOutput(output, resourceId)
-                    }
-                    jumpTarget={
-                      citationJump?.resourceId === openedResource.id ? citationJump : null
-                    }
-                    returnNotice={
-                      jumpReturnFrom
-                        ? {
-                            title: jumpReturnFrom.title,
-                            onReturn: () => openStage(jumpReturnFrom.opened),
-                            onDismiss: () => setJumpReturnFrom(null),
-                          }
-                        : null
-                    }
-                    onAskQuote={handleAskQuote}
-                    notes={notes}
-                    preferredExcerptNoteId={preferredExcerptNoteId ?? null}
-                    onExcerptQuote={handleExcerptQuote}
-                    card={resourceCardMap?.get(openedResource.id)}
-                    cardsReady={resourceCardsStatus === "ready"}
-                    onOpenUpgrade={() => resourceGroupRef.current?.openUpgrade("cards-only")}
-                    onJumpSection={handleCitationClick}
-                    onPdfStatusChange={setActivePdfStatus}
-                    onResourceLinked={refreshResources}
-                  />
-                ) : openedPluginOutput ? (
-                  <PluginOutputStage
-                    key={`s${stageKey}`}
-                    entity={openedPluginOutput}
-                    notebook={{ id: projectId, title: project.title }}
-                    chatOpen={!!chatOpen}
-                    onToggleChat={toggleChat}
-                    onClose={closeStage}
-                    onShowTrace={noteTask ? () => setTraceView(true) : undefined}
-                  />
-                ) : (
-                  <NoteEditorView
-                    key={`s${stageKey}`}
-                    projectId={projectId}
-                    mainDbName={mainDbName}
-                    note={openedNote}
-                    onBack={closeStage}
-                    onNoteSaved={note => {
-                      setDraftNote(note);
-                      setOpened({ kind: "note", id: note.id });
-                      void refreshNotes();
-                    }}
-                    onResourcesChange={refreshResources}
-                    onNoteChanged={refreshNotes}
-                    chatOpen={!!chatOpen}
-                    onToggleChat={toggleChat}
-                    onEditPPT={note => generationRef.current?.editPPT(note)}
-                    onEditReport={note => generationRef.current?.editReport(note)}
-                    onShowTrace={noteTask ? () => setTraceView(true) : undefined}
-                    resources={resources}
-                    onCitationClick={handleCitationClick}
-                  />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {compact && (
+                  <Segmented
+                    label={t("stage.switchPane")}
+                    value={compactPane}
+                    onValueChange={setCompactPane}
+                    className="mt-2 ml-3 shrink-0"
+                  >
+                    <Segmented.Item value="resource" label={t("stage.pinnedResource")} />
+                    <Segmented.Item value="product" label={t("stage.product")} />
+                  </Segmented>
                 )}
+                <div className="flex min-h-0 min-w-0 flex-1">
+                  {readerResource && (
+                    <div hidden={!showResource} className="min-w-0 flex-1 overflow-hidden">
+                      <ResourceStage
+                        key={readerResource.id}
+                        resources={resources}
+                        resource={readerResource}
+                        projectId={projectId}
+                        mainDbName={mainDbName}
+                        visible={showResource}
+                        pinned={readerResource.id === pinnedId}
+                        onTogglePinned={() => togglePinned(readerResource)}
+                        chatOpen={chatOpen}
+                        onToggleChat={!hasProduct || !showProduct ? toggleChat : undefined}
+                        onClose={() => {
+                          if (readerResource.id === pinnedId) setPinnedId(null);
+                          if (openedResource) closeStage();
+                        }}
+                        onGenerate={generate}
+                        onGenerateOutput={(output, resourceId) =>
+                          generationRef.current?.openOutput(output, resourceId)
+                        }
+                        jumpTarget={
+                          citationJump?.resourceId === readerResource.id ? citationJump : null
+                        }
+                        returnNotice={
+                          jumpReturnFrom
+                            ? {
+                                title: jumpReturnFrom.title,
+                                onReturn: () => openStage(jumpReturnFrom.opened),
+                                onDismiss: () => setJumpReturnFrom(null),
+                              }
+                            : null
+                        }
+                        onAskQuote={handleAskQuote}
+                        notes={notes}
+                        preferredExcerptNoteId={preferredExcerptNoteId ?? null}
+                        onExcerptQuote={handleExcerptQuote}
+                        card={resourceCardMap?.get(readerResource.id)}
+                        cardsReady={resourceCardsStatus === "ready"}
+                        onOpenUpgrade={() => resourceGroupRef.current?.openUpgrade("cards-only")}
+                        onJumpSection={handleCitationClick}
+                        onPdfStatusChange={handlePdfStatusChange}
+                        onResourceLinked={refreshResources}
+                      />
+                    </div>
+                  )}
+                  {paired && !compact && <div className="bg-line-2 w-px shrink-0" />}
+                  {hasProduct && (
+                    <div hidden={!showProduct} className="min-w-0 flex-1 overflow-hidden">
+                      {openedTask ? (
+                        <TaskStage
+                          onShowProduct={
+                            openedTask.kind === "organize" && openedTask.noteId !== undefined
+                              ? openOrganizedNote
+                              : undefined
+                          }
+                          task={openedTask}
+                          chatOpen={!!chatOpen}
+                          onToggleChat={toggleChat}
+                          onClose={closeStage}
+                          onStartQuiz={
+                            openedTask.quizSetId !== undefined
+                              ? () => outputRef.current?.startQuiz(openedTask.quizSetId as number)
+                              : undefined
+                          }
+                        />
+                      ) : showTrace && noteTask ? (
+                        <TaskStage
+                          task={noteTask}
+                          chatOpen={!!chatOpen}
+                          onToggleChat={toggleChat}
+                          onClose={closeStage}
+                          onShowProduct={
+                            openedNote || openedPluginOutput
+                              ? () => {
+                                  setTraceView(false);
+                                  setStageKey(k => k + 1);
+                                }
+                              : undefined
+                          }
+                        />
+                      ) : openedPluginOutput ? (
+                        <PluginOutputStage
+                          key={`s${stageKey}`}
+                          entity={openedPluginOutput}
+                          notebook={{ id: projectId, title: project.title }}
+                          chatOpen={!!chatOpen}
+                          onToggleChat={toggleChat}
+                          onClose={closeStage}
+                          onShowTrace={noteTask ? () => setTraceView(true) : undefined}
+                        />
+                      ) : (
+                        <NoteEditorView
+                          key={`s${stageKey}`}
+                          projectId={projectId}
+                          mainDbName={mainDbName}
+                          note={openedNote}
+                          onBack={closeStage}
+                          onNoteSaved={note => {
+                            setDraftNote(note);
+                            setOpened({ kind: "note", id: note.id });
+                            void refreshNotes();
+                          }}
+                          onResourcesChange={refreshResources}
+                          onNoteChanged={refreshNotes}
+                          chatOpen={!!chatOpen}
+                          onToggleChat={toggleChat}
+                          onEditPPT={note => generationRef.current?.editPPT(note)}
+                          onEditReport={note => generationRef.current?.editReport(note)}
+                          onShowTrace={noteTask ? () => setTraceView(true) : undefined}
+                          resources={resources}
+                          onCitationClick={handleCitationClick}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {/* 右 / 中：对话（阅读区打开时停靠右栏，可拖宽、可收起） */}
             <div
               className={cn(
-                "relative flex min-h-0 min-w-0 flex-col",
-                dockChat ? "shrink-0 shadow-[inset_1px_0_0_var(--tau-line-2)]" : "flex-1",
-                dockChat && !chatOpen && "hidden"
+                "flex min-h-0 min-w-0 flex-col",
+                !hasStage
+                  ? "relative flex-1"
+                  : dockChat
+                    ? "relative shrink-0 shadow-[inset_1px_0_0_var(--tau-line-2)]"
+                    : "bg-surface shadow-float absolute inset-y-0 right-0 z-20 max-w-full",
+                hasStage && !chatOpen && "hidden"
               )}
-              style={dockChat ? { width: dockWidth } : undefined}
+              style={hasStage ? { width: dockWidth } : undefined}
             >
               {dockChat && (
                 <div
@@ -754,7 +930,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
                 />
               )}
               <ChatPanel
-                isVisible={!dockChat || !!chatOpen}
+                isVisible={!hasStage || chatOpen}
                 projectId={projectId}
                 mainDbName={mainDbName}
                 resources={resources}
@@ -771,7 +947,8 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
                 }}
                 title={project.title}
                 desc={project.desc}
-                docked={dockChat}
+                docked={hasStage}
+                onClose={hasStage && !dockChat ? toggleChat : undefined}
               />
             </div>
           </div>
@@ -808,7 +985,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
           scope={chatScope}
           onSelectHit={handleCitationClick}
         />
-      </div>
+      </>
     </NotebookWorkspaceProvider>
   );
 });
