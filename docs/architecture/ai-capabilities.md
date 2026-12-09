@@ -36,6 +36,8 @@
 | 体重     | 从文字估算热量、整理记录、生成按日或按周的分析                                                          | 授权使用应用对话模型。[体重](/plugins/tau-plugin-weight/src/ai.ts)                                                                                                                                     |
 | 播客     | 独立生成页从来源材料写脚本，再分角色合成音频；Notebook 中的播客由插件给出脚本要求，交项目任务检索与生成 | 独立页取插件自有功能 `script` 的分配，Notebook 取项目生成模型，合成另取 TTS 服务。[生成任务](/plugins/tau-plugin-podcast/src/gen/jobs.ts) · [Notebook 接线](/plugins/tau-plugin-podcast/src/index.tsx) |
 
+**音视频一键整理**独立使用 `videoNoteOrganize`（笔记整理模型），不借用普通对话槽。自动模式优先由整理模型同时读取转录和图片；整理模型不支持图片时，使用支持图片的 `videoNoteOrganizeVision`（图片理解模型）提取视觉要点，再交回整理模型。两者都不支持图片时仅依据转录和可用的课件文字。转录、视频帧与课件是资料，不提供通用编辑、文件或网络工具。
+
 ## 单次生成与后台任务
 
 下表各项均由业务代码准备提示和输入，模型返回结果，宿主负责校验、展示或保存。它们没有聊天历史容器、Skill 选择、工具调用或交互审批。单次生成支持流式返回；长资料可分批调用。[桌面单发](/apps/desktop/src/services/piLLM.ts) · [跨端运行协议](/packages/ai/README.md)

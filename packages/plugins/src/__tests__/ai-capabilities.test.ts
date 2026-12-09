@@ -19,6 +19,8 @@ it.each([
   "speechInputRefinement",
   "videoSummary",
   "videoEbookRewrite",
+  "videoNoteOrganize",
+  "videoNoteOrganizeVision",
   "vibeLearningImageDescription",
   "contentMetadata",
   "contentInsights",

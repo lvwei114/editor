@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { VideoPlayer } from "@tau/shared";
+import { useNotebookMediaLocator } from "./useNotebookMediaLocator";
 import { useMediaCitation } from "./useMediaCitation";
 import LocalVideo from "@/components/LocalVideo";
 import OnlineVideoLoader from "@/components/OnlineVideoLoader";
@@ -54,6 +55,7 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => 
     setMediaRef: setSyncMediaRef,
     segmentRefsMap,
   });
+  const attachMedia = useNotebookMediaLocator(resource.id, true, setMediaRef);
 
   const renderPlayer = () => {
     if (onlineMeta) {
@@ -74,7 +76,7 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => 
       if (online.mode === "stream" || online.mode === "hls") {
         return (
           <VideoPlayer
-            ref={setMediaRef}
+            ref={attachMedia}
             src={online.videoUrl}
             persistKey={originalPath}
             crossOrigin="anonymous"
@@ -82,15 +84,15 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => 
           />
         );
       }
-      return <LocalVideo ref={setMediaRef} src={online.videoUrl} className="w-full" />;
+      return <LocalVideo ref={attachMedia} src={online.videoUrl} className="w-full" />;
     }
     if (remoteMeta) {
       if (!remote.ready || !remote.src) return remote.loader;
       if (remote.useLocalVideo)
-        return <LocalVideo ref={setMediaRef} src={remote.src} className="w-full" />;
+        return <LocalVideo ref={attachMedia} src={remote.src} className="w-full" />;
       return (
         <VideoPlayer
-          ref={setMediaRef}
+          ref={attachMedia}
           src={remote.src}
           persistKey={originalPath}
           crossOrigin="anonymous"
@@ -99,7 +101,7 @@ const VideoPreview: React.FC<VideoPreviewProps> = ({ resource, jumpTarget }) => 
       );
     }
     if (!originalPath) return null;
-    return <LocalVideo ref={setMediaRef} src={originalPath} className="w-full" />;
+    return <LocalVideo ref={attachMedia} src={originalPath} className="w-full" />;
   };
 
   return (

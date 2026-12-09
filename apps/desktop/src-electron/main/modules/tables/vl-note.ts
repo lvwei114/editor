@@ -1,4 +1,6 @@
 import Database from "better-sqlite3";
+import type { CreateOrganizedVLNote } from "@/types/vibe-learning";
+import VibeLearningResourceTable from "./vibe-learning-resource";
 import ContentTable from "./content";
 
 export type VLNoteType =
@@ -32,6 +34,17 @@ export interface UpdateVLNotePayload {
   title?: string;
 }
 
+function readResourceMetadata(raw: string | null | undefined): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(raw ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export default class VLNoteTable {
   static parse(row: Record<string, unknown>): VLNote {
     return {
@@ -47,12 +60,63 @@ export default class VLNoteTable {
 
   static getListenEvents() {
     return {
+      "vl-note:organize-source": this.organizeSource.bind(this),
+      "vl-note:create-organized": this.createOrganized.bind(this),
       "vl-note:create": this.create.bind(this),
       "vl-note:update": this.update.bind(this),
       "vl-note:get": this.getById.bind(this),
       "vl-note:list-by-project": this.listByProjectId.bind(this),
       "vl-note:delete": this.remove.bind(this),
     };
+  }
+
+  static organizeSource(db: Database.Database, projectId: number, resourceId: number) {
+    const resource = VibeLearningResourceTable.getResourceById(db, resourceId);
+    if (
+      !resource ||
+      resource.projectId !== projectId ||
+      !["audio", "video"].includes(resource.resourceType)
+    )
+      return null;
+    const link = readResourceMetadata(resource.sourceMetaInfo)?.tauOrganizedNote as
+      | { resourceId?: number; noteId?: number; contentId?: number }
+      | undefined;
+    const note =
+      link?.resourceId === resourceId &&
+      typeof link.noteId === "number" &&
+      Number.isSafeInteger(link.noteId)
+        ? this.getById(db, link.noteId)
+        : null;
+    return {
+      resource,
+      note:
+        note && note.projectId === projectId && note.contentId === link?.contentId ? note : null,
+    };
+  }
+
+  static createOrganized(db: Database.Database, input: CreateOrganizedVLNote): VLNote | null {
+    const { projectId, resourceId, title, segments, content, contracts } = input;
+    // 先锁住来源再建正文，两个连接同时首次整理也只会提交一份产物。
+    return db
+      .transaction(() => {
+        const source = this.organizeSource(db, projectId, resourceId);
+        if (
+          !source ||
+          source.note ||
+          !segments.length ||
+          JSON.stringify(source.resource.transcriptSegments) !== JSON.stringify(segments)
+        )
+          return null;
+        if (!readResourceMetadata(source.resource.sourceMetaInfo)) return null;
+        return ContentTable.createOwnedContent(db, { content, contracts }, contentId => {
+          const note = this.create(db, { projectId, contentId, title });
+          db.prepare(
+            `UPDATE vibe_learning_resources SET update_time = ?, source_meta_info = json_set(COALESCE(source_meta_info,'{}'), '$.tauOrganizedNote', json_object('resourceId',id,'noteId',?,'contentId',?)) WHERE id=?`
+          ).run(Date.now(), note.id, contentId, resourceId);
+          return note;
+        });
+      })
+      .immediate();
   }
 
   static create(db: Database.Database, payload: CreateVLNotePayload): VLNote {

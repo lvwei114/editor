@@ -712,5 +712,17 @@
   "resource.pickPdfHint": "Import papers or books already in your PDF Library. Highlights, notes, and bookmarks stay in sync without duplicating files.",
   "resource.pickPdf": "Choose PDF",
   "resource.pickPdfTitle": "Import from PDF Library",
-  "resource.pdfLibraryAdded": "Imported “{{name}}” with existing annotations synced"
+  "resource.pdfLibraryAdded": "Imported “{{name}}” with existing annotations synced",
+  "resource.organizedTitle": "{{name}} — Study notes",
+  "resource.organizeNeedsTranscript": "Transcribe this resource or import timed subtitles first.",
+  "stage.transcriptExtracting": "Extracting notes from part {{done}} / {{total}}",
+  "phase.caching-video": "Caching video",
+  "stage.cachingVideoPercent": "Caching video: {{percent}}%",
+  "phase.sampling-frames": "Sampling video frames",
+  "stage.organize": "Organize notes",
+  "stage.analyzingFrames": "Analyzing frames for part {{done}} / {{total}}",
+  "phase.analyzing-frames": "Analyzing video frames",
+  "phase.extracting-notes": "Extracting key points",
+  "phase.merging-notes": "Merging notes",
+  "phase.preparing-notes": "Preparing notes"
 }

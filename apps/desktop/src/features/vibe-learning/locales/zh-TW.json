@@ -700,5 +700,17 @@
   "resource.pickPdfHint": "直接引入 PDF 庫中已有的論文或書籍，原有反白、批註與書籤即時同步，不重複複製檔案。",
   "resource.pickPdf": "選擇 PDF",
   "resource.pickPdfTitle": "從 PDF 庫引入至 Notebook",
-  "resource.pdfLibraryAdded": "已引入「{{name}}」，原有標註已同步"
+  "resource.pdfLibraryAdded": "已引入「{{name}}」，原有標註已同步",
+  "resource.organizedTitle": "{{name}} · 整理筆記",
+  "resource.organizeNeedsTranscript": "請先轉錄這份資料或匯入含時間的字幕",
+  "stage.transcriptExtracting": "正在提煉第 {{done}} / {{total}} 部分",
+  "phase.caching-video": "正在快取影片",
+  "stage.cachingVideoPercent": "正在快取影片 {{percent}}%",
+  "phase.sampling-frames": "正在擷取影片畫面",
+  "stage.organize": "整理筆記",
+  "stage.analyzingFrames": "正在分析第 {{done}} / {{total}} 段畫面",
+  "phase.analyzing-frames": "正在分析影片畫面",
+  "phase.extracting-notes": "正在提煉分段重點",
+  "phase.merging-notes": "正在歸併筆記",
+  "phase.preparing-notes": "正在準備筆記"
 }

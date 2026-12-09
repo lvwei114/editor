@@ -1,3 +1,4 @@
+import { isOoxmlPresentation } from "../../../../../shared/ooxml-presentation";
 import {
   notebookTranslator,
   notebookCount,
@@ -62,7 +63,7 @@ import { parsePdfResourceMeta, serializePdfResourceMeta } from "./stage/viewers/
 const t = notebookTranslator.t;
 
 const ACCEPTED_UPLOAD_TYPES =
-  ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.html,.mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov,.avi,.mkv,.jpg,.jpeg,.png,.gif,.webp,.bmp";
+  ".pdf,.doc,.docx,.ppt,.pps,.pot,.pptx,.pptm,.ppsx,.ppsm,.potx,.potm,.xls,.xlsx,.txt,.md,.html,.mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov,.avi,.mkv,.jpg,.jpeg,.png,.gif,.webp,.bmp";
 
 interface AddResourceModalProps {
   open: boolean;
@@ -83,6 +84,7 @@ type VideoPhase = "idle" | "adding" | "done";
 
 // 根据文件扩展名获取资源类型
 const getResourceType = (fileName: string): VLResourceType => {
+  if (isOoxmlPresentation(fileName)) return "pptx";
   const ext = fileName.split(".").pop()?.toLowerCase() || "";
 
   const typeMap: Record<string, VLResourceType> = {
@@ -110,7 +112,8 @@ const getResourceType = (fileName: string): VLResourceType => {
     doc: "doc",
     docx: "docx",
     ppt: "ppt",
-    pptx: "pptx",
+    pps: "ppt",
+    pot: "ppt",
     xls: "xls",
     xlsx: "xlsx",
     txt: "txt",
@@ -491,6 +494,37 @@ const AddResourceModal = memo((props: AddResourceModalProps) => {
     setProcessingStep("fetching");
 
     try {
+      const originalPath = url.trim();
+      const deckName = new URL(originalPath).pathname.split("/").at(-1) ?? "";
+      if (isOoxmlPresentation(deckName)) {
+        const scope = captureMaterialActionScope({
+          databaseName: mainDbName,
+          connectionId,
+          signal: sessionRef.current?.signal ?? AbortSignal.abort(),
+        });
+        const commands = bindDatabaseCommands({ createVLResource, addVLIndexTask }, scope);
+        assertMaterialActionActive(scope);
+        setProcessingStep("saving");
+        const resource = await commands.createVLResource({
+          projectId,
+          name: decodeURIComponent(deckName),
+          originalPath,
+          resourceType: "pptx",
+          sourceType: "remote",
+        });
+        await commands.addVLIndexTask({
+          resourceId: resource.id,
+          projectId,
+          mainDbName,
+          originalPath,
+          resourceName: resource.name,
+          type: "full",
+        });
+        assertMaterialActionActive(scope);
+        onSuccess();
+        onClose();
+        return;
+      }
       let html: string | null = null;
       let pageTitle: string | null = null;
 

@@ -29,6 +29,18 @@ interface VLResourceRecord {
   transcript_segments: string | null;
 }
 
+// 导入或复制资料不能继承原资料的产物写入目标。
+function stripOrganizedNoteLink(raw: string) {
+  try {
+    const meta = JSON.parse(raw);
+    if (!meta || !Object.hasOwn(meta, "tauOrganizedNote")) return raw;
+    delete meta.tauOrganizedNote;
+    return JSON.stringify(meta);
+  } catch {
+    return raw;
+  }
+}
+
 const RESOURCE_SORT_STEP = 1024;
 const RESOURCE_SORT_BASE_OFFSET = 2;
 const RESOURCE_LIST_ORDER_SQL = "ORDER BY sort_index ASC, create_time DESC, id DESC";
@@ -171,7 +183,7 @@ export default class VibeLearningResourceTable {
       params.fileSize || null,
       params.duration || null,
       params.sourceType || null,
-      params.sourceMetaInfo || null
+      params.sourceMetaInfo ? stripOrganizedNoteLink(params.sourceMetaInfo) : null
     );
 
     const resourceId = Number(res.lastInsertRowid);

@@ -78,7 +78,11 @@ export function GenerateMenuButton({ onGenerate, onGenerateOutput }: QuickGenera
   );
 }
 
-export function QuickGenerateBar({ onGenerate, onGenerateOutput }: QuickGenerateProps) {
+export function QuickGenerateBar({
+  onGenerate,
+  onGenerateOutput,
+  extra,
+}: QuickGenerateProps & { extra?: React.ReactNode }) {
   useNotebookI18n();
   const outputs = useNotebookOutputs();
 
@@ -143,6 +147,7 @@ export function QuickGenerateBar({ onGenerate, onGenerateOutput }: QuickGenerate
             );
           })}
         </Menu>
+        {extra}
       </div>
     </div>
   );

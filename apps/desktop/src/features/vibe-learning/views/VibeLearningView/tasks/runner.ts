@@ -1,3 +1,7 @@
+import {
+  getOrganizeDescriptionModel,
+  type OrganizeVisionMode,
+} from "@/components/VideoNotePanel/organize/vision";
 import { NotebookUiError } from "../../../i18n";
 /**
  * Vibe Learning 生成任务执行器（模块级，不随组件卸载）：
@@ -7,11 +11,12 @@ import { NotebookUiError } from "../../../i18n";
 
 import { PPTWorkspace } from "@/services/ppt/workspace";
 import { decodePPTFiles, type PPTFiles } from "@/services/ppt/document";
+import { toast } from "@tau/ui";
 import type { Descendant } from "slate";
 import { createContent, getContentById, replaceContent } from "@/commands";
 import { createVLNote, updateVLNote, getVLResourcesByProjectId } from "@/commands/vibe-learning";
 import { createVLQuizSet, createVLQuizItemsBatch } from "@/commands/vl-quiz";
-import { bindDatabaseCommands } from "@/services/command-context";
+import { bindDatabaseCommands, getDatabaseConnection } from "@/services/command-context";
 import { runGenerationTask, type GenerationRequest } from "@/services/generation-orchestrator";
 import useSettingStore from "@/stores/useSettingStore";
 import { invalidateQuizzes } from "../../../quizQueries";
@@ -58,6 +63,8 @@ export interface VLTaskInput {
   /** 只约束任务交接前的准备；已启动任务由 cancelVLTask 管理。 */
   startSignal?: AbortSignal;
   kind: VLTaskKind;
+  organizeCourseware?: import("@/components/VideoNotePanel/organize/courseware").CoursewareSource;
+  organizeVisionMode?: OrganizeVisionMode;
   projectId: number;
   mainDbName: string;
   resourceIds: number[];
@@ -151,13 +158,13 @@ const commandsFor = (databaseName: string, signal?: AbortSignal) =>
     { databaseName, signal }
   );
 
-function llmConfig(): {
+function llmConfig(feature: "chat" | "videoNoteOrganize" = "chat"): {
   provider: LLMProviderSetting;
   model: LLMModelSetting;
   thinkingLevel?: PiThinkingLevel;
 } {
   const { llmProviders: llmConfigs, llmUsageSettings } = useSettingStore.getState().setting;
-  const usage = llmUsageSettings.chat;
+  const usage = llmUsageSettings[feature];
   const provider = usage ? llmConfigs.find(c => c.id === usage.providerId) : undefined;
   const model = usage ? provider?.models?.find(m => m.id === usage.modelId) : undefined;
   if (!provider || !model)
@@ -292,8 +299,18 @@ export async function startVLTask(
   input = taskInput;
   startSignal?.throwIfAborted();
   const commands = commandsFor(input.mainDbName, startSignal);
-  const config = llmConfig();
   const store = useVLTaskStore.getState();
+  if (input.kind === "organize") {
+    const active = Object.values(store.tasks).find(
+      task =>
+        task.status === "running" &&
+        task.databaseName === input.mainDbName &&
+        task.projectId === input.projectId &&
+        task.organizeResourceId === input.resourceIds[0]
+    );
+    if (active) return { taskId: active.id };
+  }
+  const config = llmConfig(input.kind === "organize" ? "videoNoteOrganize" : "chat");
   const taskId = reuse?.taskId ?? `vl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   let note: VLNote | undefined = input.note;
@@ -304,7 +321,9 @@ export async function startVLTask(
   let plan = reuse?.plan;
   let pluginTask: VLTask["plugin"];
 
-  if (input.kind === "plugin") {
+  if (input.kind === "organize") {
+    title = input.title!;
+  } else if (input.kind === "plugin") {
     const plugin = input.plugin;
     if (!plugin) throw new NotebookUiError("task.pluginMissing", "缺少插件输出");
     const { output } = plugin;
@@ -463,6 +482,7 @@ export async function startVLTask(
     kind: input.kind,
     title,
     noteId,
+    ...(input.kind === "organize" ? { organizeResourceId: input.resourceIds[0] } : {}),
     quizSetId,
     ...(pluginTask ? { plugin: pluginTask } : {}),
     pptProgress: ppt?.workspace.progress,
@@ -494,7 +514,12 @@ export async function startVLTask(
 
 export function cancelVLTask(taskId: string) {
   const runtime = runtimes.get(taskId);
-  if (!runtime) return;
+  if (
+    !runtime ||
+    (runtime.input.kind === "organize" &&
+      useVLTaskStore.getState().tasks[taskId]?.phase === "saving")
+  )
+    return;
   runtime.cancelled = true;
   runtime.controller?.abort();
   runtime.abort.abort(new DOMException("已停止", "AbortError"));
@@ -516,6 +541,10 @@ export async function retryVLTask(taskId: string) {
     contentId: runtime.contentId,
     plan,
   });
+  if (runtime.input.kind === "organize" && result.taskId !== taskId)
+    useVLTaskStore
+      .getState()
+      .requestOpen(runtime.input.projectId, { kind: "task", id: result.taskId });
   if (result.pluginEntityId !== undefined && result.pluginEntityId !== task.plugin?.entityId)
     useVLTaskStore.getState().requestOpen(runtime.input.projectId, {
       kind: "plugin-output",
@@ -533,12 +562,6 @@ async function executeInner(
   const commands = commandsFor(input.mainDbName);
   const writer = createWriter(taskId);
   const store = useVLTaskStore.getState;
-  const tool = createUnifiedVibeLearningTool(
-    input.projectId,
-    input.mainDbName,
-    input.resourceIds.length > 0 ? { allowedResourceIds: input.resourceIds } : undefined
-  );
-  const taskTools = [tool, ...(runtime.ppt?.workspace.tools ?? [])];
   let liveSaved = "";
   let liveTimer: ReturnType<typeof setInterval> | null = null;
   let liveWrite: Promise<unknown> = Promise.resolve();
@@ -640,6 +663,65 @@ async function executeInner(
 
   let content: string;
   try {
+    if (input.kind === "organize") {
+      const connectionId = getDatabaseConnection(input.mainDbName)?.connectionId ?? "";
+      const { organizeResource } = await import("./organize");
+      const note = await organizeResource(input.projectId, input.resourceIds[0], input.title!, {
+        databaseName: input.mainDbName,
+        connectionId,
+        signal: runtime.abort.signal,
+        provider: config.provider,
+        model: config.model,
+        thinking: config.thinkingLevel,
+        conversationKey: `notebook-organize:${input.mainDbName}:${input.projectId}:${crypto.randomUUID()}`,
+        visionMode: input.organizeVisionMode,
+        courseware: input.organizeCourseware,
+        coursewareNotice: message => toast.info(message),
+        descriptionModel: getOrganizeDescriptionModel(),
+        progress: progress => {
+          if (progress.phase === "extracting" || progress.phase === "analyzing") {
+            writer.flush();
+            store().patch(taskId, {
+              phase: progress.phase === "analyzing" ? "analyzing-frames" : "extracting-notes",
+              progress: { done: progress.done, total: progress.total },
+              organizeDownloadPercent: undefined,
+            });
+          } else if (progress.phase === "caching" || progress.phase === "sampling") {
+            store().patch(taskId, {
+              phase: progress.phase === "caching" ? "caching-video" : "sampling-frames",
+              progress: undefined,
+              organizeDownloadPercent: progress.phase === "caching" ? progress.percent : undefined,
+            });
+          } else {
+            writer.queue(() => ({
+              phase:
+                progress.phase === "merging"
+                  ? "merging-notes"
+                  : progress.phase === "preparing"
+                    ? "preparing-notes"
+                    : "writing",
+              progress: undefined,
+              organizeDownloadPercent: undefined,
+              ...("preview" in progress && progress.preview !== undefined
+                ? { output: progress.preview }
+                : {}),
+            }));
+          }
+        },
+        committing: () => {
+          writer.flush();
+          store().patch(taskId, { phase: "saving" });
+        },
+      });
+      finish({ status: "succeeded", phase: "completed", noteId: note.id, title: note.title });
+      return;
+    }
+    const tool = createUnifiedVibeLearningTool(
+      input.projectId,
+      input.mainDbName,
+      input.resourceIds.length > 0 ? { allowedResourceIds: input.resourceIds } : undefined
+    );
+    const taskTools = [tool, ...(runtime.ppt?.workspace.tools ?? [])];
     const request = buildRequest(input, currentHtml, runtime);
     if (runtime.cancelled) throw new DOMException("已停止", "AbortError");
     content = await new Promise<string>((resolve, reject) => {

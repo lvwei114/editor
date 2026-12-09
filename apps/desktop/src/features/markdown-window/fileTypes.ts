@@ -1,5 +1,13 @@
+import { isOoxmlPresentation } from "../../../shared/ooxml-presentation";
+
 export type FileCategory =
-  "markdown" | "code" | "image" | "video" | "audio" | "external" | "unknown";
+  | "markdown"
+  | "code"
+  | "image"
+  | "video"
+  | "audio"
+  | "external"
+  | "unknown";
 
 const IMAGE_EXTENSIONS = [
   ".png",
@@ -19,7 +27,7 @@ const AUDIO_EXTENSIONS = [".mp3", ".m4a", ".aac", ".wav", ".ogg", ".flac", ".wma
 
 const MARKDOWN_EXTENSIONS = [".md", ".markdown"];
 
-const EXTERNAL_EXTENSIONS = [".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx"];
+const EXTERNAL_EXTENSIONS = [".pdf", ".doc", ".docx", ".ppt", ".xls", ".xlsx"];
 
 const CODE_EXTENSIONS = [
   ".js",
@@ -88,7 +96,7 @@ export const getFileCategory = (fileName: string): FileCategory => {
   if (IMAGE_EXTENSIONS.includes(ext)) return "image";
   if (VIDEO_EXTENSIONS.includes(ext)) return "video";
   if (AUDIO_EXTENSIONS.includes(ext)) return "audio";
-  if (EXTERNAL_EXTENSIONS.includes(ext)) return "external";
+  if (EXTERNAL_EXTENSIONS.includes(ext) || isOoxmlPresentation(ext)) return "external";
   if (CODE_EXTENSIONS.includes(ext)) return "code";
 
   return "unknown";

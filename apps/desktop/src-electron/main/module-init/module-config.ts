@@ -29,6 +29,7 @@ import mcpModule from "../modules/mcp";
 import tailwindRuntimeModule from "../modules/tailwind-runtime";
 import skillModule from "../modules/skill";
 import onlineVideoCacheModule from "../modules/online-video-cache";
+import videoFrameSamplingModule from "../modules/video-frame-sampling";
 import remoteVideoCacheModule from "../modules/remote-video-cache";
 import remoteAudioCacheModule from "../modules/remote-audio-cache";
 import audioPeaksModule from "../modules/audio-peaks";
@@ -231,6 +232,12 @@ export const MODULE_CONFIGS: ModuleConfig[] = [
     layer: InitLayer.BACKGROUND,
     dependencies: ["logger", "resource"],
     init: () => remoteVideoCacheModule.init(),
+  },
+  {
+    name: "video-frames",
+    layer: InitLayer.BACKGROUND,
+    dependencies: ["online-video-cache", "remote-video-cache"],
+    init: async () => videoFrameSamplingModule.init(),
   },
   {
     name: "remote-audio-cache",

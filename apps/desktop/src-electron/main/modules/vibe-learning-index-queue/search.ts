@@ -1,3 +1,4 @@
+import { isOoxmlPresentation } from "../../../../shared/ooxml-presentation";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import log from "electron-log";
@@ -95,6 +96,10 @@ export async function searchContent(
       `[VibeLearningIndexQueue] Hybrid search completed: found ${results.length} results (FTS: ${pipelineLog.ftsCount}, Vec: ${pipelineLog.vecCount})`
     );
 
+    const db = databaseModule.getDatabase(mainDbName);
+    const isPresentation = db?.prepare(
+      "SELECT 1 FROM vibe_learning_resources WHERE id = ? AND project_id = ? AND resource_type = 'pptx'"
+    );
     const enrichedResults = results.map(result => {
       const chunkMetadata =
         typeof result.chunkIndex === "number"
@@ -106,6 +111,10 @@ export async function searchContent(
             )
           : null;
 
+      const slide =
+        (isPresentation?.get(result.resourceId, projectId) ||
+          isOoxmlPresentation(result.resourceName)) &&
+        /(?:^| > )Slide ([1-9]\d*)(?: — | > |$)/.exec(chunkMetadata?.headingPath ?? "");
       return {
         ...result,
         displayContent: chunkMetadata?.displayContent || result.content,
@@ -115,6 +124,7 @@ export async function searchContent(
         startOffset: chunkMetadata?.startOffset,
         endOffset: chunkMetadata?.endOffset,
         charCount: chunkMetadata?.charCount,
+        ...(slide ? { slideNumber: Number(slide[1]) } : {}),
         headingPath: chunkMetadata?.headingPath,
         chunkLevel: "passage",
         evidenceScore: result.score,

@@ -16,6 +16,7 @@ import { VibeLearningDetailView } from "../views/VibeLearningDetailView";
 const schema = createPageSchema({
   id: paramNumber(),
   chatId: paramOptional(paramString()),
+  mediaRequest: paramOptional(paramString()),
   resourceId: paramOptional(paramNumber()),
 });
 

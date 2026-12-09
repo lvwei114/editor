@@ -44,6 +44,7 @@ vi.mock("@/stores/useSettingStore", async () => {
         database: { active: "a" },
         llmProviders: [{ id: "p", models: [{ id: "m" }] }],
         llmUsageSettings: {
+          videoNoteOrganize: { providerId: "p", modelId: "m" },
           chat: { providerId: "p", modelId: "m" },
         },
       },
@@ -488,5 +489,34 @@ it("编辑报告保留旧稿合法引用但不接受模型新增的范围外定�
     state.reportHtml = "";
     state.invoke.mockImplementation(original);
     if (taskId) useVLTaskStore.getState().remove(taskId);
+  }
+});
+
+it("同一资料连点仅启动一个整理任务，在读取前停止不发布产物", async () => {
+  state.invoke.mockClear();
+  const input = {
+    kind: "organize" as const,
+    projectId: 7,
+    mainDbName: "a",
+    resourceIds: [3],
+    resourceNames: ["课程"],
+    title: "复习笔记",
+  };
+  const [first, second] = await Promise.all([startVLTask(input), startVLTask(input)]);
+  expect(second.taskId).toBe(first.taskId);
+  cancelVLTask(first.taskId);
+  try {
+    await vi.waitFor(
+      () => expect(useVLTaskStore.getState().tasks[first.taskId].status).toBe("cancelled"),
+      { timeout: 15000 }
+    );
+    expect(useVLTaskStore.getState().tasks[first.taskId].noteId).toBeUndefined();
+    expect(
+      state.invoke.mock.calls.some(
+        ([channel]) => channel === "vl-note:create-organized" || channel === "vl-note:create"
+      )
+    ).toBe(false);
+  } finally {
+    useVLTaskStore.getState().remove(first.taskId);
   }
 });

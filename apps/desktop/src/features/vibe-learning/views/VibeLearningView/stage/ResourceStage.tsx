@@ -54,6 +54,7 @@ import {
 } from "../resourceKinds";
 import { extractTranscriptTimeMs } from "../search/notebookSearch";
 import type { CitationJumpRequest, MarkdownReaderRef } from "./MarkdownReader";
+import { OrganizeResourceButton } from "./OrganizeResourceButton";
 import { GenerateMenuButton, QuickGenerateBar } from "./QuickGenerateBar";
 import type { ReadingExcerptHandler } from "./readingExcerpt";
 import { ResourceBriefCard } from "./ResourceBriefCard";
@@ -154,6 +155,7 @@ export interface JumpReturnNotice {
 }
 
 interface ResourceStageProps {
+  resources?: VLResource[];
   resource: VLResource;
   projectId: number;
   mainDbName: string;
@@ -701,8 +703,28 @@ export function ResourceStage(props: ResourceStageProps) {
         />
       )}
 
+      {isMediaResource && !resource.markdownPath && (
+        <div className="flex shrink-0 items-center justify-center gap-1 px-4 pb-3">
+          <OrganizeResourceButton
+            key={resource.id}
+            resource={resource}
+            resources={props.resources ?? []}
+            mainDbName={mainDbName}
+          />
+        </div>
+      )}
       {resource.markdownPath && !isNativePdfActive && (
         <QuickGenerateBar
+          extra={
+            isMediaResource && (
+              <OrganizeResourceButton
+                key={resource.id}
+                resource={resource}
+                resources={props.resources ?? []}
+                mainDbName={mainDbName}
+              />
+            )
+          }
           onGenerate={key => props.onGenerate(key, resource.id)}
           onGenerateOutput={output => props.onGenerateOutput(output, resource.id)}
         />

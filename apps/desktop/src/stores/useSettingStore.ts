@@ -205,6 +205,8 @@ export interface ISetting {
     speechInputRefinement: LLMUsageConfigV2 | null;
     videoSummary: LLMUsageConfigV2 | null;
     videoEbookRewrite: LLMUsageConfigV2 | null;
+    videoNoteOrganize: LLMUsageConfigV2 | null;
+    videoNoteOrganizeVision: LLMUsageConfigV2 | null;
     vibeLearningImageDescription: LLMUsageConfigV2 | null;
     /** 笔记元信息（卡片 AI 标题、要点等）：配上即在后台处理全部笔记 */
     assistantMemory: LLMUsageConfigV2 | null;
@@ -433,6 +435,8 @@ const initialState: IState = {
       speechInputRefinement: null,
       videoSummary: null,
       videoEbookRewrite: null,
+      videoNoteOrganize: null,
+      videoNoteOrganizeVision: null,
       vibeLearningImageDescription: null,
       assistantMemory: null,
       contentMetadata: null,

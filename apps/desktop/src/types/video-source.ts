@@ -1,5 +1,5 @@
 /**
- * 视频来源：正文里的时间戳与截图指向的视频（video_notes 的稳定身份），主进程与渲染端共用。
+ * 视频来源：正文里的时间戳与截图指向的音视频（项目视频或 Notebook 资料的稳定身份），主进程与渲染端共用。
  */
 
 import {
@@ -10,7 +10,10 @@ import type { EntityRef } from "@/entity/ref";
 import type { VideoMetaInfo } from "./video-note";
 
 /** 时间点的来源：视频笔记，或音频笔记（同一套时间戳节点与定位） */
-export type VideoSourceRef = ContentEntityReference & { kind: "video-note" | "audio-note" };
+export type ProjectVideoSourceRef = ContentEntityReference & { kind: "video-note" };
+export type AudioNoteSourceRef = ContentEntityReference & { kind: "audio-note" };
+export type NotebookMediaSourceRef = ContentEntityReference & { kind: "vibe-learning-resource" };
+export type VideoSourceRef = ProjectVideoSourceRef | AudioNoteSourceRef | NotebookMediaSourceRef;
 
 export const isAudioSourceRef = (source: VideoSourceRef) => source.kind === "audio-note";
 
@@ -25,6 +28,7 @@ export type VideoSourcePlace =
   | { kind: "whiteboard"; boardId: number; pageId?: number; elementId?: string };
 
 export type VideoSourceStatus =
+  | { state: "notebook-media"; projectId: number; resourceId: number; title: string }
   | { state: "deleted" }
   | {
       state: "available";
@@ -65,4 +69,7 @@ export const videoSourceKey = (source: ContentEntityReference) =>
   `${source.sourceId}:${source.entityId}`;
 
 export const isVideoSourceRef = (value: unknown): value is VideoSourceRef =>
-  isContentEntityReference(value) && (value.kind === "video-note" || value.kind === "audio-note");
+  isContentEntityReference(value) &&
+  (value.kind === "video-note" ||
+    value.kind === "audio-note" ||
+    value.kind === "vibe-learning-resource");

@@ -78,6 +78,7 @@ const normalizeSearchResults = (results: SearchToolResult[]) =>
     return {
       resourceId: r.resourceId,
       resourceName: r.resourceName,
+      ...(r.slideNumber ? { slideNumber: r.slideNumber } : {}),
       ...(r.headingPath ? { headingPath: r.headingPath } : {}),
       chunkIndex: r.chunkIndex,
       chunkStartLine: r.chunkStartLine,

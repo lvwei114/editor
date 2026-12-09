@@ -41,7 +41,7 @@ vi.mock("../../services/library-storage/host", () => ({
 vi.mock("../../services/library-storage/request", () => ({
   libraryRequestHandler: (handler: (...args: unknown[]) => unknown) => handler,
 }));
-import cache from "../remote-video-cache";
+import cache, { cacheRemoteVideo, getRemoteVideoCacheStatus } from "../remote-video-cache";
 beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(async () => {
   await vi.advanceTimersByTimeAsync(100);
@@ -237,4 +237,23 @@ it("旧版误缓存的网页失效时保留用户提供的原文件", async () =
   );
   expect(Object.keys(index.entries)).toEqual([]);
   expect(await readFile(filename, "utf8")).toBe(html);
+});
+
+it("an aborted download removes its partial file without creating a cache entry", async () => {
+  state.root = await mkdtemp(path.join(os.tmpdir(), "tau-remote-abort-"));
+  const controller = new AbortController();
+  const url = "https://raw.example/lecture.mp4";
+  const body = new Readable({ read() {} });
+  body.push(Buffer.from([1, 2, 3]));
+  state.fetch.mockResolvedValueOnce({ ok: true, headers: { get: () => null }, body });
+  const download = cacheRemoteVideo(url, {
+    signal: controller.signal,
+    onProgress: progress => {
+      if (progress.downloaded === 3) controller.abort();
+    },
+  });
+  await expect(download).rejects.toMatchObject({ name: "AbortError" });
+  expect(body.destroyed).toBe(true);
+  expect(await getRemoteVideoCacheStatus(url)).toBeNull();
+  expect(await readdir(path.join(state.root, "remote-video-cache"))).toEqual([]);
 });

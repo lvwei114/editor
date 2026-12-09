@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useNotebookMediaLocator } from "./useNotebookMediaLocator";
 import { useMediaCitation } from "./useMediaCitation";
 import LocalAudio from "@/components/LocalAudio";
 import TranscriptPanel from "@/components/MediaTranscript/TranscriptPanel";
@@ -30,11 +31,12 @@ const AudioPreview: React.FC<AudioPreviewProps> = ({ resource, jumpTarget }) => 
     setMediaRef: setSyncMediaRef,
     segmentRefsMap,
   });
+  const attachMedia = useNotebookMediaLocator(resource.id, true, setMediaRef);
 
   return (
     <div className="flex h-full flex-col">
       <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pb-3">
-        <LocalAudio ref={setMediaRef} src={resource.originalPath} controls className="w-full" />
+        <LocalAudio ref={attachMedia} src={resource.originalPath} controls className="w-full" />
       </div>
       <TranscriptPanel
         segments={segments}

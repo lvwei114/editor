@@ -4,6 +4,7 @@
  */
 
 import { useProjectVideoI18n } from "./i18n";
+import { OrganizeButton } from "@/components/VideoNotePanel/organize/OrganizeButton";
 import { forwardRef, useMemo } from "react";
 import { Camera, Clock3 } from "lucide-react";
 import { IconButton, Tooltip } from "@tau/ui";
@@ -43,6 +44,12 @@ const videoNoteItems: MediaNoteItemsApi<VideoNoteItem> = {
 };
 
 interface NotesStageProps {
+  organizeContext?: {
+    databaseName: string;
+    projectId: number;
+    ready: boolean;
+    hasVideoSource?: boolean;
+  };
   videoNoteId: number;
   videoController: VideoController;
   /** 新插入的时间戳、截图带上的视频来源 */
@@ -57,7 +64,15 @@ interface NotesStageProps {
 export type NotesStageHandle = MediaNotesStageHandle;
 
 export const NotesStage = forwardRef<NotesStageHandle, NotesStageProps>(function NotesStage(
-  { videoNoteId, videoController, stamp = noStamp, videoTitle, noteItemId, onMarkersChange },
+  {
+    organizeContext,
+    videoNoteId,
+    videoController,
+    stamp = noStamp,
+    videoTitle,
+    noteItemId,
+    onMarkersChange,
+  },
   ref
 ) {
   const { t } = useProjectVideoI18n();
@@ -81,6 +96,20 @@ export const NotesStage = forwardRef<NotesStageHandle, NotesStageProps>(function
       mediaTitle={videoTitle}
       noteItemId={noteItemId}
       onMarkersChange={onMarkersChange}
+      organize={
+        organizeContext &&
+        ((getNote, compact) => (
+          <OrganizeButton
+            media="video"
+            ownerId={videoNoteId}
+            {...organizeContext}
+            hasVideoSource={!!organizeContext.hasVideoSource}
+            getNote={getNote}
+            compact={compact}
+            stamp={stamp}
+          />
+        ))
+      }
       tools={insertAtCursor => (
         <>
           <Tooltip content={t("note.timestampShortcut")} placement="bottom">

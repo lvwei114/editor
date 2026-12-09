@@ -373,6 +373,12 @@ export const CHAT_SAVE_NOTE_TYPES: ReadonlyArray<{
 ];
 
 export const TASK_DIALOG_COPY: Record<VLTaskKind, { subtitle: string; placeholder: string }> = {
+  organize: {
+    get subtitle() {
+      return t("stage.organize");
+    },
+    placeholder: "",
+  },
   ...(Object.fromEntries(NOTEBOOK_OUTPUTS.map(o => [o.key, o.dialog])) as Record<
     GenerateAppKey,
     { subtitle: string; placeholder: string }

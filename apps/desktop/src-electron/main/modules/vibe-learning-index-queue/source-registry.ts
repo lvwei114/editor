@@ -1,3 +1,4 @@
+import { isOoxmlPresentation } from "../../../../shared/ooxml-presentation";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import log from "electron-log";
@@ -161,7 +162,9 @@ const fileOrRemoteSourceHandler: VLSourceHandler = {
       const imageDescConfig = await manager.getImageDescriptionConfig();
       const result = await markitdownModule.convertFile({
         filePath: localFilePath,
-        fileName: extractFileName(originalPath, localFilePath),
+        fileName: isOoxmlPresentation(resourceName)
+          ? resourceName
+          : extractFileName(originalPath, localFilePath),
         imageLlm: imageDescConfig,
       });
       if (!result.success || !result.textContent) {

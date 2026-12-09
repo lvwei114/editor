@@ -7,6 +7,7 @@ export const CONTENT_ENTITY_KINDS = [
   "diary-moment",
   "whiteboard",
   "content",
+  "vibe-learning-resource",
   "video-note",
   "audio-note",
   "pdf",

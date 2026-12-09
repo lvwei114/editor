@@ -32,9 +32,13 @@ export interface VideoRefStamp {
 }
 
 export const formatTimestamp = (time: number): string => {
-  const minutes = Math.floor(time / 60);
-  const seconds = Math.floor(time % 60);
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const totalSeconds = Number.isFinite(time) && time >= 0 ? Math.floor(time) : 0;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor(totalSeconds / 60) % 60;
+  const seconds = totalSeconds % 60;
+  return (hours > 0 ? [hours, minutes, seconds] : [minutes, seconds])
+    .map(part => String(part).padStart(2, "0"))
+    .join(":");
 };
 
 /** 旧数据的默认说明「视频截图 - mm:ss」与来源行重复，只在显示时省略，不改写数据 */

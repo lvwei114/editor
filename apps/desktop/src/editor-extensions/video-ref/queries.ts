@@ -4,8 +4,13 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { getVideoSourceStatus, inferVideoSource } from "@/commands/video-source";
+import {
+  getNotebookMediaSourceReference,
+  getVideoSourceStatus,
+  inferVideoSource,
+} from "@/commands/video-source";
 import { on } from "@/electron";
+import { useDatabaseConnectionId } from "@/hooks/useDatabaseCommands";
 import useDatabaseConnected from "@/hooks/useDatabaseConnected";
 import { useVideoProviders } from "@/hooks/useVideoProviders";
 import { useAudioProviders } from "@/hooks/useAudioProviders";
@@ -110,5 +115,17 @@ export function useInferredVideoSource(contentId: number | undefined, needed: bo
     queryFn: () => inferVideoSource(contentId!),
     enabled: connected && needed && !!contentId,
     staleTime: 60_000,
+  }).data;
+}
+
+export function useNotebookMediaSource(resourceId: number) {
+  const database = useSettingStore(state => state.setting.database.active);
+  const connected = useDatabaseConnected();
+  const connectionId = useDatabaseConnectionId(database);
+  return useQuery({
+    queryKey: [...videoSourceKeys.root(database), "notebook-reference", connectionId, resourceId],
+    queryFn: () => getNotebookMediaSourceReference(resourceId),
+    enabled: connected,
+    staleTime: Infinity,
   }).data;
 }

@@ -2,7 +2,7 @@ import { canonicalContractJson } from "@tau/db-schema/content-contracts";
 import type { JsonValue, VideoRef } from "@tau/plugins";
 
 /** 宿主在视频元数据中占用的键，其余字段属于提供方插件的引用。 */
-const RESERVED_KEYS = new Set(["type", "title", "thumbnail"]);
+const RESERVED_KEYS = new Set(["type", "title", "thumbnail", "tauOrganizedNote"]);
 /** 宿主自有的视频来源；其他 type 即在线视频提供方插件 ID。 */
 const HOST_VIDEO_TYPES = new Set(["local", "remote"]);
 

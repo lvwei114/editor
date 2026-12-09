@@ -18,9 +18,10 @@ export function VibeLearningDetailView() {
   useNotebookI18n();
   const expandLabel = t("nav.expand"),
     collapseLabel = t("nav.collapse");
-  const { id, chatId, resourceId } = usePageParams<{
+  const { id, chatId, resourceId, mediaRequest } = usePageParams<{
     id: number;
     chatId?: string;
+    mediaRequest?: string;
     resourceId?: number;
   }>();
   const { project, loading } = useVibeLearningDetail(id);
@@ -88,6 +89,7 @@ export function VibeLearningDetailView() {
     <VibeLearningView
       projectId={id}
       requestedChatId={chatId}
+      mediaRequest={mediaRequest}
       requestedResourceId={resourceId}
       onResourceOpened={() => navigator.push("vibe-learning-detail", { id, chatId })}
       onChatOpened={() => navigator.push("vibe-learning-detail", { id, resourceId })}

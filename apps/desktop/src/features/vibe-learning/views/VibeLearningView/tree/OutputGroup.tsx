@@ -52,7 +52,14 @@ import QuizTestModal from "../generate/apps/QuizTestModal";
 import QuizEditModal from "../generate/apps/QuizEditModal";
 import { GENERATE_APPS, NOTE_ICONS, type GenerateAppKey } from "../appMeta";
 import { TreeActionRow, TreeGroupHeader, TreeRow } from "./TreeRow";
-import { useNoteTask, usePluginOutputTask, useQuizTask, type VLTask } from "../tasks/store";
+import { useShallow } from "zustand/react/shallow";
+import {
+  useVLTaskStore,
+  useNoteTask,
+  usePluginOutputTask,
+  useQuizTask,
+  type VLTask,
+} from "../tasks/store";
 const t = notebookTranslator.t;
 
 /** 任务状态标记：进行中 accent、失败 danger、停止 ink-3；完成不标 */
@@ -147,6 +154,7 @@ const spinner = (
 );
 
 type OutputItem =
+  | { kind: "organize"; time: number; task: VLTask }
   | { kind: "note"; time: number; note: VLNote }
   | { kind: "quiz"; time: number; quizSet: VLQuizSet }
   | {
@@ -407,9 +415,21 @@ export const OutputGroup = forwardRef<OutputGroupRef, OutputGroupProps>(
       }
     }, [testing, quizQuery.isSuccess, quizQuery.isFetching, quizSets, onResumeQuiz]);
 
+    const organizing = useVLTaskStore(
+      useShallow(s =>
+        Object.values(s.tasks).filter(
+          task =>
+            task.databaseName === mainDbName &&
+            task.projectId === projectId &&
+            task.kind === "organize" &&
+            task.status === "running"
+        )
+      )
+    );
     const items = useMemo<OutputItem[]>(
       () =>
         [
+          ...organizing.map(task => ({ kind: "organize" as const, time: task.startedAt, task })),
           ...notes.map(note => ({ kind: "note" as const, time: note.updateTime, note })),
           ...quizSets.map(quizSet => ({
             kind: "quiz" as const,
@@ -425,7 +445,7 @@ export const OutputGroup = forwardRef<OutputGroupRef, OutputGroupProps>(
               : [];
           }),
         ].sort((a, b) => b.time - a.time),
-      [notes, quizSets, props.pluginOutputs, outputs]
+      [organizing, notes, quizSets, props.pluginOutputs, outputs]
     );
 
     const bestScore = (id: number) => {
@@ -608,6 +628,17 @@ export const OutputGroup = forwardRef<OutputGroupRef, OutputGroupProps>(
           ) : (
             <div className="flex flex-col gap-px">
               {items.map(item => {
+                if (item.kind === "organize")
+                  return (
+                    <TreeRow
+                      key={item.task.id}
+                      icon={spinner}
+                      title={item.task.title}
+                      active={props.activeTaskId === item.task.id}
+                      flag={taskFlag(item.task)}
+                      onClick={() => props.onOpenTask(item.task.id)}
+                    />
+                  );
                 if (item.kind === "note") {
                   const { note } = item;
                   return (

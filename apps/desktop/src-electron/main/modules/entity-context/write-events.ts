@@ -70,6 +70,7 @@ export const CONTEXT_WRITE_EVENTS: ReadonlySet<string> = new Set([
   "lineage:record",
   "chat-session:delete",
   "vl-note:create",
+  "vl-note:create-organized",
   "vl-note:delete",
   "flashcard:create-card",
   "flashcard:delete-card",

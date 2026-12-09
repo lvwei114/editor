@@ -4,6 +4,7 @@
  * 并汇报全部笔记里的时间点（播放器刻度）。
  */
 
+import { bindDatabaseCommands } from "@/services/command-context";
 import { useMediaNoteI18n } from "./i18n";
 import { mediaNoteT, mediaNoteTitle } from "./binding";
 import {
@@ -71,6 +72,7 @@ interface MediaNotesStageProps<Item extends MediaNoteItem> {
   /** 时间戳等编辑器扩展（快捷键） */
   extensions: ComponentProps<typeof Editor>["extensions"];
   /** 栏头工具按钮 */
+  organize?: (getNote: () => Promise<Item | undefined>, compact: boolean) => ReactNode;
   tools: (insertAtCursor: InsertAtCursor) => ReactNode;
   /** 新插入的时间点带上的来源 */
   stamp?: () => VideoRefStamp;
@@ -102,6 +104,7 @@ function MediaNotesStageInner<Item extends MediaNoteItem>(
     api,
     storageKey,
     extensions,
+    organize,
     tools,
     stamp = noStamp,
     mediaTitle = "",
@@ -213,14 +216,16 @@ function MediaNotesStageInner<Item extends MediaNoteItem>(
 
   const createNote = useMemoizedFn(async (initial?: Descendant[]) => {
     try {
+      const commands = bindDatabaseCommands({ createContent, create: api.create });
       const content = initial ?? emptyContent();
       const prepared = await (await prepareContentContracts()).createDocument(content);
-      const contentId = await createContent(prepared.content, 0, prepared.contracts);
+      const contentId = await commands.createContent(prepared.content, 0, prepared.contracts);
       if (!contentId) throw new Error("Failed to create content");
-      const item = await api.create(ownerId, contentId);
+      const item = await commands.create(ownerId, contentId);
       contentsRef.current.set(item.id, content);
       setItems(prev => [...prev, item]);
       setActiveId(item.id);
+      return item;
     } catch (error) {
       console.error("Failed to create note item:", error);
       toast.error(mediaNoteT("error.noteCreate"));
@@ -314,6 +319,9 @@ function MediaNotesStageInner<Item extends MediaNoteItem>(
         <Button size="sm" variant="primary" icon={Plus} onClick={() => void createNote()}>
           {t("note.create")}
         </Button>
+        {organize && (
+          <div className="flex items-center gap-1">{organize(() => createNote(), false)}</div>
+        )}
       </div>
     );
   }
@@ -349,6 +357,7 @@ function MediaNotesStageInner<Item extends MediaNoteItem>(
             </IconButton>
           </Tooltip>
         </div>
+        {initValue && organize?.(async () => active, true)}
         {tools(insertAtCursor)}
         <Menu
           align="end"

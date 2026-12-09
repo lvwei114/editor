@@ -5,6 +5,7 @@
 
 import { useProjectAudioI18n } from "./i18n";
 import { projectAudioT } from "./binding";
+import { OrganizeButton } from "@/components/VideoNotePanel/organize/OrganizeButton";
 import { forwardRef, useMemo } from "react";
 import { Bookmark, Clock3, Quote } from "lucide-react";
 import { Editor, Path, Transforms } from "slate";
@@ -86,6 +87,12 @@ function quoteCurrent(
 }
 
 interface AudioNotesStageProps {
+  organizeContext: {
+    databaseName: string;
+    projectId: number;
+    ready: boolean;
+    hasVideoSource?: boolean;
+  };
   audioNoteId: number;
   controller: MediaController;
   /** 正在播放的转录句；没有转录时为 null */
@@ -103,6 +110,7 @@ export type AudioNotesStageHandle = MediaNotesStageHandle;
 export const AudioNotesStage = forwardRef<AudioNotesStageHandle, AudioNotesStageProps>(
   function AudioNotesStage(
     {
+      organizeContext,
       audioNoteId,
       controller,
       currentSegment,
@@ -169,6 +177,17 @@ export const AudioNotesStage = forwardRef<AudioNotesStageHandle, AudioNotesStage
         mediaTitle={audioTitle}
         noteItemId={noteItemId}
         onMarkersChange={onMarkersChange}
+        organize={(getNote, compact) => (
+          <OrganizeButton
+            media="audio"
+            ownerId={audioNoteId}
+            {...organizeContext}
+            hasVideoSource={!!organizeContext.hasVideoSource}
+            getNote={getNote}
+            compact={compact}
+            stamp={stamp}
+          />
+        )}
         tools={insertAtCursor => (
           <>
             <Tooltip content={t("note.timestampShortcut")} placement="bottom">

@@ -42,6 +42,14 @@ export function notebookError(error: unknown, fallback: NotebookMessageKey): str
       : notebookTranslator.t(fallback);
 }
 export function notebookTaskPhase(task: VLTask): string {
+  if (
+    task.kind === "organize" &&
+    task.phase === "caching-video" &&
+    task.organizeDownloadPercent !== undefined
+  )
+    return notebookTranslator.t("stage.cachingVideoPercent", {
+      percent: Math.round(task.organizeDownloadPercent),
+    });
   return task.phaseSource === "builtin"
     ? notebookTranslator.t(`phase.${task.phase}` as NotebookMessageKey)
     : task.phase;

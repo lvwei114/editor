@@ -67,6 +67,7 @@ type Opened =
 interface VibeLearningViewProps {
   projectId: number;
   requestedChatId?: string;
+  mediaRequest?: string;
   requestedResourceId?: number;
   onResourceOpened?: () => void;
   onChatOpened?: () => void;
@@ -352,7 +353,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     if (resources.some(resource => resource.id === requestedResourceId))
       openStage({ kind: "resource", id: requestedResourceId });
     onResourceOpened?.();
-  }, [loading, requestedResourceId, onResourceOpened, resources, openStage]);
+  }, [loading, requestedResourceId, props.mediaRequest, onResourceOpened, resources, openStage]);
 
   const openResource = useMemoizedFn((resource: VLResource, status?: VLResourceStatus) => {
     if (status === "failed" || canOpenInStage(resource))
@@ -399,6 +400,13 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
     } else if (notes.some(n => n.id === target.id)) openStage({ kind: "note", id: target.id });
     else void refreshNotes().then(() => openStage({ kind: "note", id: target.id }));
   }, [loading, openRequest, notes, openStage, refreshNotes, handleCitationClick]);
+
+  const openOrganizedNote = useMemoizedFn(async () => {
+    const id = openedTask?.kind === "organize" ? openedTask.noteId : undefined;
+    if (id === undefined) return;
+    await refreshNotes();
+    openStage({ kind: "note", id });
+  });
 
   const closeStage = useMemoizedFn(() => {
     setOpened(null);
@@ -624,6 +632,11 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
               <div className="min-w-0 flex-1">
                 {openedTask ? (
                   <TaskStage
+                    onShowProduct={
+                      openedTask.kind === "organize" && openedTask.noteId !== undefined
+                        ? openOrganizedNote
+                        : undefined
+                    }
                     task={openedTask}
                     chatOpen={!!chatOpen}
                     onToggleChat={toggleChat}
@@ -652,6 +665,7 @@ const VibeLearningView = memo((props: VibeLearningViewProps) => {
                 ) : openedResource ? (
                   <ResourceStage
                     key={`s${stageKey}`}
+                    resources={resources}
                     resource={openedResource}
                     projectId={projectId}
                     mainDbName={mainDbName}

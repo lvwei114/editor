@@ -1,6 +1,6 @@
 import { RemoteVideoFailure, type RemoteVideoResponse } from "../../../shared/remote-video-failure";
 import type { MediaProgressSemantic } from "../../../shared/media-progress";
-import { ipcMain, WebContents } from "electron";
+import { ipcMain } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
@@ -31,8 +31,7 @@ interface RemoteVideoCacheConfig {
   entries: Record<string, RemoteVideoCacheEntry>;
 }
 
-interface RemoteVideoProgressEvent extends MediaProgressSemantic {
-  requestId: number;
+interface RemoteVideoProgress extends MediaProgressSemantic {
   stage: "downloading" | "completed" | "error";
   progress: number;
   message: string;
@@ -41,7 +40,6 @@ interface RemoteVideoProgressEvent extends MediaProgressSemantic {
 }
 
 let requestCounter = 0;
-const activeSenders = new Map<number, WebContents>();
 
 const CACHE_FILE = "remote-video-cache.json";
 const REMOTE_VIDEO_CACHE_DIR = "remote-video-cache";
@@ -115,17 +113,6 @@ async function assertVideoFile(filename: string): Promise<void> {
   }
 }
 
-function sendProgressEvent(event: RemoteVideoProgressEvent): void {
-  const sender = activeSenders.get(event.requestId);
-  if (sender && !sender.isDestroyed()) {
-    sender.send("remote-video-cache-progress", event);
-  }
-}
-
-function getNextRequestId(): number {
-  return ++requestCounter;
-}
-
 async function getCacheDir(): Promise<string> {
   const editorDir = libraryExecution.paths().location.root;
   const cacheDir = path.join(editorDir, REMOTE_VIDEO_CACHE_DIR);
@@ -160,9 +147,11 @@ function getFileExtension(url: string): string {
 async function downloadFileWithProgress(
   url: string,
   outputPath: string,
-  requestId?: number
+  report?: (progress: RemoteVideoProgress) => void,
+  signal?: AbortSignal
 ): Promise<number> {
   const response = await fetch(url, {
+    signal,
     headers: {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
@@ -191,10 +180,9 @@ async function downloadFileWithProgress(
     new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         downloadedSize += chunk.length;
-        if (requestId) {
+        if (report) {
           const percent = totalSize > 0 ? (downloadedSize / totalSize) * 100 : 0;
-          sendProgressEvent({
-            requestId,
+          report({
             stage: "downloading",
             progress: percent,
             message: `Downloading video... ${percent.toFixed(1)}%`,
@@ -207,50 +195,42 @@ async function downloadFileWithProgress(
         callback(null, chunk);
       },
     }),
-    fileHandle.createWriteStream()
+    fileHandle.createWriteStream(),
+    { signal }
   );
   await assertVideoFile(outputPath);
   return downloadedSize;
 }
 
-async function cacheRemoteVideo(
+export async function cacheRemoteVideo(
   url: string,
-  fileName?: string,
-  requestId?: number
+  {
+    fileName,
+    signal,
+    onProgress: report,
+  }: {
+    fileName?: string;
+    signal?: AbortSignal;
+    onProgress?: (progress: RemoteVideoProgress) => void;
+  } = {}
 ): Promise<{ localPath: string; fileSize: number; cached: boolean }> {
+  signal?.throwIfAborted();
   const id = keyOf(url);
-  const config = await readCacheConfig();
-
-  const existing = config.entries[id];
-  if (existing) {
-    const ensured = await ensureEntry(existing);
-    if (ensured) {
-      ensured.lastAccessed = new Date().toISOString();
-      await writeCacheConfig(config);
-
-      return {
-        localPath: ensured.localPath,
-        fileSize: ensured.fileSize,
-        cached: true,
-      };
-    } else {
-      // 本地文件已丢失，清掉失效条目
-      delete config.entries[id];
-      await writeCacheConfig(config);
-    }
-  }
+  const cached = await findCachedVideo(id, true, signal);
+  if (cached) return cached;
+  signal?.throwIfAborted();
 
   const cacheDir = await getCacheDir();
   const ext = getFileExtension(url) || "mp4";
   const outputFileName = `${id}.${ext}`;
   const outputPath = path.join(cacheDir, outputFileName);
+  const partialPath = `${outputPath}.${crypto.randomUUID()}.part`;
 
   try {
-    log.info(`[RemoteVideoCache] Starting download: ${url}`);
+    log.info(`[RemoteVideoCache] Starting download: ${id}`);
 
-    if (requestId) {
-      sendProgressEvent({
-        requestId,
+    if (report) {
+      report({
         stage: "downloading",
         progress: 0,
         message: "Starting video download...",
@@ -260,28 +240,19 @@ async function cacheRemoteVideo(
       });
     }
 
-    const fileSize = await downloadFileWithProgress(url, outputPath, requestId);
-
-    const now = new Date().toISOString();
-    const newEntry: RemoteVideoCacheEntry = {
-      id,
-      url,
-      localPath: outputPath,
-      fileName: fileName || outputFileName,
-      fileSize,
-      title: fileName,
-      createdAt: now,
-      lastAccessed: now,
-    };
-
-    config.entries[id] = newEntry;
-    await writeCacheConfig(config);
+    const fileSize = await downloadFileWithProgress(url, partialPath, report, signal);
+    signal?.throwIfAborted();
+    const result = await publishDownload(
+      partialPath,
+      outputPath,
+      { id, url, fileName, outputFileName, fileSize },
+      signal
+    );
 
     log.info(`[RemoteVideoCache] Download completed: ${outputPath}`);
 
-    if (requestId) {
-      sendProgressEvent({
-        requestId,
+    if (report) {
+      report({
         stage: "completed",
         progress: 100,
         message: `Download completed (${(fileSize / 1024 / 1024).toFixed(2)}MB)`,
@@ -292,15 +263,11 @@ async function cacheRemoteVideo(
       });
     }
 
-    return {
-      localPath: outputPath,
-      fileSize,
-      cached: false,
-    };
+    return result;
   } catch (error) {
-    if (requestId) {
-      sendProgressEvent({
-        requestId,
+    signal?.throwIfAborted();
+    if (report) {
+      report({
         stage: "error",
         progress: 0,
         message: `Download failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -320,15 +287,93 @@ async function cacheRemoteVideo(
       });
     }
 
-    // 清掉半成品文件
-    try {
-      await fs.unlink(outputPath);
-    } catch {
-      // 清理失败无需处理
-    }
-
     throw error;
+  } finally {
+    await fs.rm(partialPath, { force: true });
   }
+}
+
+const configWrites = new Map<string, Promise<void>>();
+
+function updateCache<T>(update: () => Promise<T>): Promise<T> {
+  const key = getCacheFilePath();
+  const result = (configWrites.get(key) ?? Promise.resolve()).then(update);
+  const tail = result.then(
+    () => undefined,
+    () => undefined
+  );
+  configWrites.set(key, tail);
+  void tail.then(() => {
+    if (configWrites.get(key) === tail) configWrites.delete(key);
+  });
+  return result;
+}
+
+function publishDownload(
+  partialPath: string,
+  localPath: string,
+  {
+    id,
+    url,
+    fileName,
+    outputFileName,
+    fileSize,
+  }: {
+    id: string;
+    url: string;
+    fileName?: string;
+    outputFileName: string;
+    fileSize: number;
+  },
+  signal?: AbortSignal
+) {
+  return updateCache(async () => {
+    signal?.throwIfAborted();
+    const config = await readCacheConfig();
+    const existing = config.entries[id];
+    const cached = existing && (await ensureEntry(existing));
+    signal?.throwIfAborted();
+    if (cached) return { localPath: cached.localPath, fileSize: cached.fileSize, cached: true };
+    await fs.rename(partialPath, localPath);
+    const now = new Date().toISOString();
+    config.entries[id] = {
+      id,
+      url,
+      localPath,
+      fileName: fileName || outputFileName,
+      fileSize,
+      title: fileName,
+      createdAt: config.entries[id]?.createdAt ?? now,
+      lastAccessed: now,
+    };
+    await writeCacheConfig(config);
+    return { localPath, fileSize, cached: false };
+  });
+}
+
+function findCachedVideo(id: string, touch = false, signal?: AbortSignal) {
+  return updateCache(async () => {
+    signal?.throwIfAborted();
+    const config = await readCacheConfig();
+    const entry = config.entries[id];
+    if (!entry) return null;
+    const ensured = await ensureEntry(entry);
+    signal?.throwIfAborted();
+    if (!ensured) {
+      delete config.entries[id];
+      await writeCacheConfig(config);
+      return null;
+    }
+    if (touch) {
+      ensured.lastAccessed = new Date().toISOString();
+      await writeCacheConfig(config);
+    }
+    return { cached: true, localPath: ensured.localPath, fileSize: ensured.fileSize };
+  });
+}
+
+export function getRemoteVideoCacheStatus(url: string) {
+  return findCachedVideo(keyOf(url));
 }
 
 const init = async () => {
@@ -337,139 +382,126 @@ const init = async () => {
     async (
       _event,
       { url, localPath, title }: { url: string; localPath: string; title?: string }
-    ): Promise<RemoteVideoResponse<RemoteVideoCacheEntry>> => {
-      try {
-        if (!url || !localPath) {
-          throw new RemoteVideoFailure("arguments");
+    ): Promise<RemoteVideoResponse<RemoteVideoCacheEntry>> =>
+      updateCache(async () => {
+        try {
+          if (!url || !localPath) {
+            throw new RemoteVideoFailure("arguments");
+          }
+          const resolvedPath = resolveLocalPath(localPath);
+          const stat = await fs.stat(resolvedPath);
+          const id = keyOf(url);
+          const config = await readCacheConfig();
+          const now = new Date().toISOString();
+          const existing = config.entries[id];
+          const nextEntry: RemoteVideoCacheEntry = {
+            id,
+            url,
+            localPath: resolvedPath,
+            fileName: path.basename(resolvedPath),
+            fileSize: stat.size,
+            title: title || existing?.title || path.basename(resolvedPath),
+            createdAt: existing?.createdAt ?? now,
+            lastAccessed: now,
+          };
+          config.entries[id] = nextEntry;
+          await writeCacheConfig(config);
+          return { ok: true, value: nextEntry };
+        } catch (error) {
+          if (error instanceof RemoteVideoFailure) return { ok: false, failure: error.toData() };
+          throw error;
         }
-        const resolvedPath = resolveLocalPath(localPath);
-        const stat = await fs.stat(resolvedPath);
-        const id = keyOf(url);
-        const config = await readCacheConfig();
-        const now = new Date().toISOString();
-        const existing = config.entries[id];
-        const nextEntry: RemoteVideoCacheEntry = {
-          id,
-          url,
-          localPath: resolvedPath,
-          fileName: path.basename(resolvedPath),
-          fileSize: stat.size,
-          title: title || existing?.title || path.basename(resolvedPath),
-          createdAt: existing?.createdAt ?? now,
-          lastAccessed: now,
-        };
-        config.entries[id] = nextEntry;
-        await writeCacheConfig(config);
-        return { ok: true, value: nextEntry };
-      } catch (error) {
-        if (error instanceof RemoteVideoFailure) return { ok: false, failure: error.toData() };
-        throw error;
-      }
-    }
+      })
   );
 
-  registerLibraryHandler("remote-video-cache:list", async () => {
-    const config = await readCacheConfig();
-    const entries = Object.values(config.entries);
-    const validEntries: RemoteVideoCacheEntry[] = [];
-    let changed = false;
-    for (const entry of entries) {
-      const ensured = await ensureEntry(entry);
-      if (ensured) {
-        validEntries.push(ensured);
-      } else {
-        delete config.entries[entry.id];
-        await removeRemoteResourceMapping(entry.url, entry.localPath);
-        changed = true;
+  registerLibraryHandler("remote-video-cache:list", () =>
+    updateCache(async () => {
+      const config = await readCacheConfig();
+      const entries = Object.values(config.entries);
+      const validEntries: RemoteVideoCacheEntry[] = [];
+      let changed = false;
+      for (const entry of entries) {
+        const ensured = await ensureEntry(entry);
+        if (ensured) {
+          validEntries.push(ensured);
+        } else {
+          delete config.entries[entry.id];
+          await removeRemoteResourceMapping(entry.url, entry.localPath);
+          changed = true;
+        }
       }
-    }
-    if (changed) {
-      await writeCacheConfig(config);
-    }
-    return validEntries.sort(
-      (a, b) => new Date(b.lastAccessed).getTime() - new Date(a.lastAccessed).getTime()
-    );
-  });
-
-  registerLibraryHandler("remote-video-cache:delete", async (_event, { id }: { id: string }) => {
-    const config = await readCacheConfig();
-    const entry = config.entries[id];
-    if (!entry) {
-      return false;
-    }
-    try {
-      await fs.unlink(resolveLocalPath(entry.localPath));
-    } catch (error) {
-      log.warn(
-        "[RemoteVideoCache] delete file failed",
-        error instanceof Error ? error.message : error
+      if (changed) {
+        await writeCacheConfig(config);
+      }
+      return validEntries.sort(
+        (a, b) => new Date(b.lastAccessed).getTime() - new Date(a.lastAccessed).getTime()
       );
-    }
-    delete config.entries[id];
-    await writeCacheConfig(config);
-    await removeRemoteResourceMapping(entry.url, entry.localPath);
-    return true;
-  });
+    })
+  );
 
-  registerLibraryHandler("remote-video-cache:clear", async () => {
-    const config = await readCacheConfig();
-    const entries = Object.values(config.entries);
-    for (const entry of entries) {
+  registerLibraryHandler("remote-video-cache:delete", (_event, { id }: { id: string }) =>
+    updateCache(async () => {
+      const config = await readCacheConfig();
+      const entry = config.entries[id];
+      if (!entry) {
+        return false;
+      }
       try {
         await fs.unlink(resolveLocalPath(entry.localPath));
       } catch (error) {
         log.warn(
-          "[RemoteVideoCache] clear unlink failed",
+          "[RemoteVideoCache] delete file failed",
           error instanceof Error ? error.message : error
         );
       }
+      delete config.entries[id];
+      await writeCacheConfig(config);
       await removeRemoteResourceMapping(entry.url, entry.localPath);
-    }
-    await writeCacheConfig({ entries: {} });
-  });
+      return true;
+    })
+  );
+
+  registerLibraryHandler("remote-video-cache:clear", () =>
+    updateCache(async () => {
+      const config = await readCacheConfig();
+      const entries = Object.values(config.entries);
+      for (const entry of entries) {
+        try {
+          await fs.unlink(resolveLocalPath(entry.localPath));
+        } catch (error) {
+          log.warn(
+            "[RemoteVideoCache] clear unlink failed",
+            error instanceof Error ? error.message : error
+          );
+        }
+        await removeRemoteResourceMapping(entry.url, entry.localPath);
+      }
+      await writeCacheConfig({ entries: {} });
+    })
+  );
 
   registerLibraryHandler(
     "remote-video-cache:download-with-progress",
     async (event, { url, fileName }: { url: string; fileName?: string }) => {
-      const requestId = getNextRequestId();
-      activeSenders.set(requestId, event.sender);
-
+      const requestId = ++requestCounter;
       try {
-        const result = await cacheRemoteVideo(url, fileName, requestId);
-        activeSenders.delete(requestId);
+        const result = await cacheRemoteVideo(url, {
+          fileName,
+          onProgress: progress => {
+            if (!event.sender.isDestroyed())
+              event.sender.send("remote-video-cache-progress", { ...progress, requestId });
+          },
+        });
         return { ok: true, value: { ...result, requestId } };
       } catch (error) {
-        activeSenders.delete(requestId);
         if (error instanceof RemoteVideoFailure) return { ok: false, failure: error.toData() };
         throw error;
       }
     }
   );
 
-  registerLibraryHandler(
-    "remote-video-cache:get-status",
-    async (_event, { url }: { url: string }) => {
-      const id = keyOf(url);
-      const config = await readCacheConfig();
-      const entry = config.entries[id];
-
-      if (!entry) {
-        return null;
-      }
-
-      const ensured = await ensureEntry(entry);
-      if (!ensured) {
-        delete config.entries[id];
-        await writeCacheConfig(config);
-        return null;
-      }
-
-      return {
-        cached: true,
-        localPath: ensured.localPath,
-        fileSize: ensured.fileSize,
-      };
-    }
+  registerLibraryHandler("remote-video-cache:get-status", (_event, { url }: { url: string }) =>
+    getRemoteVideoCacheStatus(url)
   );
 };
 

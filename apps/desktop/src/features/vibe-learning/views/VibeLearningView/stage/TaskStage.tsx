@@ -95,6 +95,27 @@ function OutputView({ task }: { task: VLTask }) {
   const throttled = useThrottle(task.output, { wait: 600 });
   const output = running && streamView !== "markdown" ? throttled : task.output;
 
+  if (task.kind === "organize") {
+    return (
+      <>
+        <OutputTitle running={running}>
+          {task.progress
+            ? t(
+                task.phase === "analyzing-frames"
+                  ? "stage.analyzingFrames"
+                  : "stage.transcriptExtracting",
+                task.progress
+              )
+            : notebookTaskPhase(task)}
+        </OutputTitle>
+        {output && (
+          <pre className="text-tau-sm text-ink-2 m-0 font-sans break-words whitespace-pre-wrap">
+            {output.slice(-5000)}
+          </pre>
+        )}
+      </>
+    );
+  }
   if (task.pptProgress) {
     const { done, total } = task.pptProgress;
     return (
@@ -302,7 +323,7 @@ export function TaskStage({
         onClose={onClose}
         actions={
           <>
-            {running && (
+            {running && !(task.kind === "organize" && task.phase === "saving") && (
               <Button variant="ghost" size="sm" icon={Square} onClick={() => cancelVLTask(task.id)}>
                 {t("stage.stop")}
               </Button>
@@ -338,7 +359,7 @@ export function TaskStage({
               </span>
             )}
           </p>
-          {task.turns.length === 0 && running && (
+          {task.turns.length === 0 && !task.progress && running && (
             <p className="text-tau-meta text-ink-3 m-0">{t("stage.connecting")}</p>
           )}
           {task.turns.map(turn => (

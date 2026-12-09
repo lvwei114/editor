@@ -9,6 +9,7 @@ import {
 import type { EntityRef } from "@/entity/ref";
 import type {
   VideoNoteSharing,
+  NotebookMediaSourceRef,
   VideoSourcePlace,
   VideoSourceStatus,
   VideoSourceUsage,
@@ -149,6 +150,20 @@ function audioStatusOf(
 }
 
 function statusOf(db: Database.Database, reference: ContentEntityReference): VideoSourceStatus {
+  if (reference.kind === "vibe-learning-resource") {
+    const id = ContentIdentityTable.resolve(db, reference);
+    const row =
+      id === null
+        ? undefined
+        : (db
+            .prepare(
+              "SELECT project_id, name FROM vibe_learning_resources WHERE id=? AND resource_type IN ('audio','video')"
+            )
+            .get(id) as { project_id: number; name: string } | undefined);
+    return row && id !== null
+      ? { state: "notebook-media", projectId: row.project_id, resourceId: id, title: row.name }
+      : { state: "deleted" };
+  }
   if (reference.kind === "audio-note") return audioStatusOf(db, reference);
   const videoNoteId =
     reference.kind === "video-note" ? ContentIdentityTable.resolve(db, reference) : null;
@@ -229,6 +244,7 @@ export default class VideoSourceTable {
   static getListenEvents() {
     return {
       "video-source:reference": this.reference.bind(this),
+      "video-source:notebook-reference": this.notebookReference.bind(this),
       "video-source:status": this.status.bind(this),
       "video-source:infer": this.infer.bind(this),
       "video-source:relink-local": this.relinkLocal.bind(this),
@@ -245,6 +261,21 @@ export default class VideoSourceTable {
   }
 
   /** 批量解析来源状态；只读本机数据，不联网 */
+  static notebookReference(
+    db: Database.Database,
+    resourceId: number
+  ): NotebookMediaSourceRef | null {
+    if (!Number.isSafeInteger(resourceId) || resourceId <= 0) return null;
+    const row = db
+      .prepare("SELECT resource_type FROM vibe_learning_resources WHERE id=?")
+      .get(resourceId) as { resource_type: string } | undefined;
+    if (!row || (row.resource_type !== "audio" && row.resource_type !== "video")) return null;
+    return {
+      ...ContentIdentityTable.reference(db, "vibe-learning-resource", resourceId),
+      kind: "vibe-learning-resource",
+    };
+  }
+
   static status(db: Database.Database, references: unknown): VideoSourceStatus[] {
     if (!Array.isArray(references) || references.length > 200) throw new Error("来源列表无效");
     return references.map(reference =>

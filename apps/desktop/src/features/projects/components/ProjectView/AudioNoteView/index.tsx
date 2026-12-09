@@ -341,7 +341,7 @@ const AudioNoteView = ({
     audioNoteItemId?: number;
   }>();
   const { navigator } = usePage();
-  const { itemId: activeProjectItemId, containerWidth } = useProjectContext();
+  const { projectId, itemId: activeProjectItemId, containerWidth } = useProjectContext();
   const rootRef = useRef<HTMLDivElement>(null);
   const rootWidth = useSize(rootRef)?.width ?? 0;
 
@@ -942,6 +942,11 @@ const AudioNoteView = ({
         <div className="min-h-0 min-w-0 flex-1">
           <AudioNotesStage
             ref={notesRef}
+            organizeContext={{
+              databaseName: mainDbName,
+              projectId,
+              ready: !!segments?.some(segment => segment.text.trim()),
+            }}
             audioNoteId={audioNoteId}
             controller={controller}
             currentSegment={currentSegment}

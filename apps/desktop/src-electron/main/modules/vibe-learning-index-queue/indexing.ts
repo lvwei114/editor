@@ -4,6 +4,7 @@ import { dict } from "@node-rs/jieba/dict";
 import embeddingService from "../embedding-service";
 import databaseModule from "../database";
 import VibeLearningResourceTable from "../tables/vibe-learning-resource";
+import { chunkPresentation } from "./presentation-index";
 import { smartChunkWithRanges, VL_INDEX_CHUNK_OPTIONS } from "../../utils/smart-chunk";
 import { extractMarkdownOutline } from "../../utils/markdown-outline";
 import vibeLearningDBManager from "../vibe-learning-db";
@@ -54,7 +55,12 @@ export async function createIndex(
     manager.throwIfTaskStale(task, "create_index_start");
   }
 
-  const chunks = smartChunkWithRanges(content, VL_INDEX_CHUNK_OPTIONS);
+  const db = databaseModule.getDatabase(mainDbName);
+  const resource = db && VibeLearningResourceTable.getResourceById(db, resourceId);
+  const chunks =
+    resource?.resourceType === "pptx"
+      ? chunkPresentation(content)
+      : smartChunkWithRanges(content, VL_INDEX_CHUNK_OPTIONS);
   const outline = extractMarkdownOutline(content);
   const resourceName = resolveResourceName(mainDbName, resourceId, task);
 

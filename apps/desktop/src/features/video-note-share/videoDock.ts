@@ -55,7 +55,8 @@ const unsubscribe = useShellStore.subscribe((state, previous) => {
 import.meta.hot?.dispose(unsubscribe);
 
 export async function openVideoDock(source: VideoSourceRef, time: number, from: VideoLocateFrom) {
-  if (!isMainWindow()) return openVideoPage(source, time, from.contentId);
+  if (!isMainWindow() || source.kind === "vibe-learning-resource")
+    return openVideoPage(source, time, from.contentId);
   const target = { element: from.element, restoreFocus: from.restoreFocus };
   returnFocus = target;
   const params: VideoDockParams = {

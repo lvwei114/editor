@@ -700,5 +700,17 @@
   "resource.pickPdfHint": "直接引入 PDF 库里已有的论文或书籍，已有高亮、批注与书签实时同步，不重复拷贝文件。",
   "resource.pickPdf": "选择 PDF",
   "resource.pickPdfTitle": "从 PDF 库引入到 Notebook",
-  "resource.pdfLibraryAdded": "已引入「{{name}}」，已有标注已同步"
+  "resource.pdfLibraryAdded": "已引入「{{name}}」，已有标注已同步",
+  "resource.organizedTitle": "{{name}} · 整理笔记",
+  "resource.organizeNeedsTranscript": "请先转录这份资料或导入带时间的字幕",
+  "stage.transcriptExtracting": "正在提炼第 {{done}} / {{total}} 部分",
+  "phase.caching-video": "正在缓存视频",
+  "stage.cachingVideoPercent": "正在缓存视频 {{percent}}%",
+  "phase.sampling-frames": "正在抽取视频画面",
+  "stage.organize": "整理笔记",
+  "stage.analyzingFrames": "正在分析第 {{done}} / {{total}} 段画面",
+  "phase.analyzing-frames": "正在分析视频画面",
+  "phase.extracting-notes": "正在提炼分段要点",
+  "phase.merging-notes": "正在归并笔记",
+  "phase.preparing-notes": "正在准备笔记"
 }

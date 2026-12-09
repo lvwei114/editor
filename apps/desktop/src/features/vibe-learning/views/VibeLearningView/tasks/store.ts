@@ -12,7 +12,8 @@ import type { VLCitationTarget } from "@/utils/vlCitation";
 import type { GenerateAppKey } from "../appMeta";
 
 /** plugin：插件的 Notebook 输出 */
-export type VLTaskKind = GenerateAppKey | "ppt_edit" | "report_edit" | "plugin";
+export type ConfigurableTaskKind = GenerateAppKey | "ppt_edit" | "report_edit" | "plugin";
+export type VLTaskKind = ConfigurableTaskKind | "organize";
 export type VLTaskStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 /** 一轮模型调用：推理 → 工具调用 / 正文 */
@@ -33,6 +34,8 @@ export interface VLTask {
   title: string;
   /** 落库目标：笔记类产物 / 测验集 / 插件产物 */
   noteId?: number;
+  organizeResourceId?: number;
+  organizeDownloadPercent?: number;
   quizSetId?: number;
   plugin?: { pluginId: string; kind: string; entityId: number; label: string };
   status: VLTaskStatus;

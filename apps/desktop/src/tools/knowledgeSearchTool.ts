@@ -27,7 +27,7 @@ export const createKnowledgeSearchTool = (): ToolDefinition => ({
   description:
     "搜索用户的个人知识库内容，包括卡片、文章、项目条目、日记、插件里写的内容，以及读书划线、网页划线、PDF 标注、剪藏网页等阅读材料。" +
     "当用户的问题可能涉及其已有的笔记、资料或知识时，使用此工具进行检索。" +
-    "返回匹配的内容列表（标题、命中节内容与标题路径、类型、ID 等），可在后续回答中引用；需要整篇时再读取全文。" +
+    "返回标题、命中节内容、类型和 ID 等；命中节足够时直接引用作答，只在缺少关键上下文或用户要求读全文时继续读取。" +
     "结果含 section 时引用使用 :ref[文字]{id=ID type=类型 block=section.blockStart的数值}，可打开到命中节。",
   parameters: {
     type: "object",

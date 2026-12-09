@@ -30,6 +30,15 @@ export async function openVideoPage(
     connectionId !== getDatabaseConnection(database)?.connectionId
   )
     return;
+  if (status?.state === "notebook-media") {
+    requestSeekOnOpen(source, time);
+    await openPage("vibe-learning-detail", {
+      id: status.projectId,
+      resourceId: status.resourceId,
+      mediaRequest: crypto.randomUUID(),
+    });
+    return;
+  }
   if (status?.state !== "available") {
     toast.info(videoRefTranslator.t("status.deleted"));
     return;

@@ -52,7 +52,9 @@ export function useVideoRef(element: VideoRefElement) {
   }, [documentKeys, source]);
 
   const title =
-    status?.title || element.origin?.title || t(audio ? "unknownAudio" : "unknownVideo");
+    (resolved.status?.state === "notebook-media" ? resolved.status.title : status?.title) ||
+    element.origin?.title ||
+    t(audio ? "unknownAudio" : "unknownVideo");
   const kindLabel = !status
     ? ""
     : status.metaInfo.type === "local"

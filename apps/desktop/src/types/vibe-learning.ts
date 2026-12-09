@@ -200,6 +200,7 @@ export interface VLSearchResult {
   endOffset?: number;
   charCount?: number;
   headingPath?: string;
+  slideNumber?: number;
   evidenceScore?: number;
   whyMatched?: string;
   rrfScore?: number;
@@ -349,4 +350,14 @@ export interface NotebookPlan {
   clips: Array<{ ref: MaterialRef; title: string }>;
   /** 不能带入的条目数（没有对应资源类型的内容，以及已删除的） */
   skipped: number;
+}
+
+/** 仅首次整理：将完整的、已经过契约校验的正文与产物一起建立。 */
+export interface CreateOrganizedVLNote {
+  projectId: number;
+  resourceId: number;
+  title: string;
+  segments: NonNullable<VLResource["transcriptSegments"]>;
+  content: import("slate").Descendant[];
+  contracts: import("@tau/db-schema/content-contracts").ContentContractDictionary;
 }

@@ -1,6 +1,7 @@
 // 内置 Skill：桌面与移动共用同一份正文，经打包器以原文导入（?raw），故单独成入口。
 import databaseSchemaReadme from "./database-schema.md?raw";
 import knowledgeBaseReadme from "./knowledge-base.md?raw";
+import videoNotesReadme from "./video-notes/SKILL.md?raw";
 import markdownReadme from "./markdown.md?raw";
 import mindmapReadme from "./mindmap.md?raw";
 import queryDatabaseReadme from "./query-database.md?raw";
@@ -24,7 +25,27 @@ export interface InternalSkillDefinition {
   readResource?: (relativePath: string) => Promise<string | undefined>;
 }
 
+const videoNotesReferences = {
+  "references/note-writing.md": () => import("./video-notes/references/note-writing.md?raw"),
+  "references/knowledge-system.md": () =>
+    import("./video-notes/references/knowledge-system.md?raw"),
+};
+
+export const videoNotesSkill = {
+  folderName: "video-notes",
+  name: "视频转学习笔记",
+  description:
+    "在视频笔记对话或 Notebook 音视频整理任务中，把当前完整转录整理为带来源时间的学习笔记。不是通用总结、视频制作或跨文档编辑工具。",
+  readmeContent: videoNotesReadme,
+  resourcePaths: Object.keys(videoNotesReferences),
+  readResource: async (path: string) =>
+    Object.hasOwn(videoNotesReferences, path)
+      ? (await videoNotesReferences[path as keyof typeof videoNotesReferences]()).default
+      : undefined,
+} satisfies InternalSkillDefinition;
+
 export const INTERNAL_SKILLS: readonly InternalSkillDefinition[] = [
+  videoNotesSkill,
   {
     folderName: "tau-docs",
     name: "Tau 使用文档",

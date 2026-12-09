@@ -1,3 +1,8 @@
+import { isOoxmlPresentation } from "../../../shared/ooxml-presentation";
+import { resolveLibraryResourcePath } from "@tau/shared/resource-path";
+import { libraryExecution } from "../services/library-storage/host";
+import { resourceContextForLocation } from "../services/library-storage/resource-context";
+import { libraryRequestHandler } from "../services/library-storage/request";
 /**
  * MarkItDown 文件转换模块（Node 原生实现）
  *
@@ -141,6 +146,36 @@ class MarkItDownModule implements Module {
       return this.convertFile(params);
     });
 
+    ipcMain.handle(
+      "markitdown-pdf-courseware",
+      libraryRequestHandler(async (_event, { filePath }: { filePath: string }) => {
+        const { readPdfCourseware } = await import("./presentation-courseware");
+        return readPdfCourseware(
+          resolveLibraryResourcePath(
+            filePath,
+            resourceContextForLocation(libraryExecution.paths().location)
+          )
+        );
+      })
+    );
+
+    ipcMain.handle(
+      "markitdown-presentation-courseware",
+      libraryRequestHandler(
+        async (_event, params: { filePath: string; fileName: string; includeImages: boolean }) => {
+          if (!isOoxmlPresentation(params.fileName)) throw new Error("不支持的课件格式");
+          const { readPresentationCourseware } = await import("./presentation-courseware");
+          return readPresentationCourseware(
+            resolveLibraryResourcePath(
+              params.filePath,
+              resourceContextForLocation(libraryExecution.paths().location)
+            ),
+            params.includeImages
+          );
+        }
+      )
+    );
+
     console.log("[MarkItDown] Module initialized, temp dir:", this.tempDir);
   }
 
@@ -220,7 +255,10 @@ class MarkItDownModule implements Module {
       }
 
       // 2. Node 原生转换
-      const result = await convertDocumentToMarkdown(targetFilePath);
+      const result = await convertDocumentToMarkdown(
+        targetFilePath,
+        isOoxmlPresentation(fileName) ? fileName : targetFilePath
+      );
 
       console.log("[MarkItDown] Conversion result:", {
         success: result.success,

@@ -15,6 +15,8 @@ import type { LlmRef } from "./llm-usage-slot";
 import { toMarkdown } from "@firecrawl/anydoc";
 import { buildTranscriptionOutputLanguageRule } from "@/constants/prompts/transcription-optimization";
 
+import { isOoxmlPresentation } from "../../../shared/ooxml-presentation";
+
 export interface ConvertFileResult {
   success: boolean;
   textContent: string | null;
@@ -62,10 +64,6 @@ const ANYDOC_EXTENSIONS = [
   ".ppt",
   ".pps",
   ".pot",
-  ".pptx",
-  ".pptm",
-  ".ppsx",
-  ".ppsm",
   ".xls",
   ".xlsx",
   ".xlsm",
@@ -133,9 +131,13 @@ function extractTitleFromMarkdown(markdown: string, fallback: string): string | 
 /**
  * 将普通文档转换为 Markdown
  */
-export async function convertDocumentToMarkdown(filePath: string): Promise<ConvertFileResult> {
-  const ext = path.extname(filePath).toLowerCase();
-  const baseName = path.basename(filePath, ext);
+export async function convertDocumentToMarkdown(
+  filePath: string,
+  fileName = filePath
+): Promise<ConvertFileResult> {
+  const originalExt = path.extname(fileName);
+  const ext = originalExt.toLowerCase();
+  const baseName = path.basename(fileName, originalExt);
   const fail = (error: unknown): ConvertFileResult => ({
     success: false,
     textContent: null,
@@ -147,7 +149,15 @@ export async function convertDocumentToMarkdown(filePath: string): Promise<Conve
   try {
     let markdown = "";
 
-    if (ANYDOC_EXTENSIONS.includes(ext)) {
+    if (isOoxmlPresentation(ext)) {
+      const { parseOoxmlPresentation, slideToMarkdown } = await import("./ooxml-presentation");
+      const { slides } = parseOoxmlPresentation(filePath);
+      if (slides.length > 0) {
+        markdown = [`# ${baseName.replace(/[\r\n]/g, " ")}`, ...slides.map(slideToMarkdown)].join(
+          "\n\n"
+        );
+      }
+    } else if (ANYDOC_EXTENSIONS.includes(ext)) {
       // anydoc 从文件内容探测格式（无签名的 CSV 以扩展名兜底）
       markdown = await toMarkdown(filePath);
     } else if (PLAIN_TEXT_EXTENSIONS.includes(ext)) {

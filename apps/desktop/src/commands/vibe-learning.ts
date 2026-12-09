@@ -7,6 +7,7 @@ import type {
   UpdateVLResource,
   VLNote,
   CreateVLNote,
+  CreateOrganizedVLNote,
   UpdateVLNote,
   VLNoteType,
   VLResourceTaskStatus,
@@ -407,3 +408,13 @@ export const deleteVLNote = async (id: number): Promise<number> => {
 export const getVLNotesByProjectId = async (projectId: number): Promise<VLNote[]> => {
   return await invoke("vl-note:list-by-project", projectId);
 };
+
+export const getVLOrganizeSource = (projectId: number, resourceId: number) =>
+  invoke<{ resource: VLResource; note: VLNote | null } | null>(
+    "vl-note:organize-source",
+    projectId,
+    resourceId
+  );
+
+export const createOrganizedVLNote = (input: CreateOrganizedVLNote) =>
+  invoke<VLNote | null>("vl-note:create-organized", input);

@@ -196,6 +196,31 @@ const ASSIGNMENT_CATEGORIES: Array<{ label: string; features: FeatureDef[] }> = 
   },
   {
     get label() {
+      return llmText("ui.videoNoteOrganize");
+    },
+    features: [
+      {
+        key: "videoNoteOrganize",
+        get label() {
+          return llmText("ui.videoNoteOrganizeModel");
+        },
+        get desc() {
+          return llmText("ui.videoNoteOrganizeModelDesc");
+        },
+      },
+      {
+        key: "videoNoteOrganizeVision",
+        get label() {
+          return llmText("ui.videoNoteOrganizeVisionModel");
+        },
+        get desc() {
+          return llmText("ui.videoNoteOrganizeVisionModelDesc");
+        },
+      },
+    ],
+  },
+  {
+    get label() {
       return llmText("ui.learning");
     },
     features: [

@@ -22,6 +22,7 @@ const tables: Record<ContentEntityKind, string> = {
   "diary-moment": "diary_segments",
   whiteboard: "white_boards",
   content: "contents",
+  "vibe-learning-resource": "vibe_learning_resources",
   "video-note": "video_notes",
   "audio-note": "audio_note_sources",
   pdf: "pdfs",

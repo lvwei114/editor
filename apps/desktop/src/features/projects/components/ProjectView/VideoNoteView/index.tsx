@@ -65,6 +65,7 @@ import { buildWebVtt } from "./subtitle";
 import { MaterialColumn } from "./MaterialColumn";
 import { SpeakerFrames } from "./SpeakerFrames";
 import type { TranscriptExcerpt } from "@/components/MediaNote/transcriptSelection";
+import { projectFrameSource } from "@/components/VideoNotePanel/organize/vision";
 import { NotesStage, type NotesStageHandle } from "./NotesStage";
 import { useVideoPageSource } from "@/features/video-note-share/useVideoPageSource";
 import { quotedSegmentIndexes, type NoteMarker } from "@/components/MediaNote/noteMarkers";
@@ -159,7 +160,7 @@ const VideoNoteView = ({
     videoNoteItemId?: number;
   }>();
   const { navigator } = usePage();
-  const { itemId: activeProjectItemId, containerWidth } = useProjectContext();
+  const { projectId, itemId: activeProjectItemId, containerWidth } = useProjectContext();
   const uploadResource = useUploadResource();
   const ebookLLM = useLLMConfig("videoEbookRewrite");
 
@@ -604,6 +605,12 @@ const VideoNoteView = ({
         <div className="min-w-0 flex-1">
           <NotesStage
             ref={notesRef}
+            organizeContext={{
+              databaseName: mainDbName,
+              projectId,
+              ready: !!videoNote?.transcriptSegments?.some(segment => segment.text.trim()),
+              hasVideoSource: !!projectFrameSource(videoNote?.metaInfo),
+            }}
             videoNoteId={videoNoteId}
             videoController={videoController}
             stamp={stamp}

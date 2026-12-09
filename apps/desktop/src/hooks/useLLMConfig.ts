@@ -21,6 +21,8 @@ export const useLLMConfig = (
     | "speechInputRefinement"
     | "videoSummary"
     | "videoEbookRewrite"
+    | "videoNoteOrganize"
+    | "videoNoteOrganizeVision"
     | "vibeLearningImageDescription"
     | "contentMetadata"
     | "contentInsights"
