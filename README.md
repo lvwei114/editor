@@ -1,3 +1,41 @@
+> [!NOTE]
+> 本仓库为 [LastKnightCoder/editor](https://github.com/LastKnightCoder/editor)（基线 `v0.75.1`）的个人二次开发 Fork，主力开发分支为 [`custom-tau-0.75`](https://github.com/lvwei114/editor/tree/custom-tau-0.75)。
+>
+> - **面向用途**：个人科研与音视频学习工作台（本地自用构建，**已禁用上游自动更新检查**）。
+> - **问题反馈**：定制功能相关问题请提交至[本仓库 Issue](https://github.com/lvwei114/editor/issues)，**请勿**将本分支问题提交给原作者上游仓库。
+
+## 本 Fork 定制增强（`custom-tau-0.75`）
+
+相比上游 `v0.75.1`，本分支主要新增与调整了以下能力：
+
+1. **构建与界面基线**：迁移桌面端定制构建配置、禁用上游更新器，支持顶栏窄屏折叠。
+2. **本地离线词典与生词本**：集成 ECDICT 与生命科学词表，支持 PDF 划词离线查词与生词沉淀（第三方词表与读取库许可见 [apps/desktop/build/licenses/](apps/desktop/build/licenses/local-dictionary.txt)）。
+3. **文献阅读模式与论文导读 Skill**：新增文献阅读模式与独立阅读笔记，配套插件 [tau-skill-paper-reading](plugins/tau-skill-paper-reading/README.md)（两档深度、七站式渐进论文导读，[MIT License](plugins/tau-skill-paper-reading/LICENSE)）。
+4. **音视频与课件整理增强**：支持音视频一键整理笔记、FFmpeg 双路由视觉抽帧、笔记整理与图片理解模型拆分，以及 PPTX 课件解析。
+5. **Notebook 资料并排与导出增强**：支持资料并排分栏查看与笔记导出增强。
+
+### 定制分支运行与插件构建
+
+克隆并切换到本分支后，按下方[从源码运行](#从源码运行)安装依赖并启动即可：
+
+```bash
+git checkout custom-tau-0.75
+pnpm install
+pnpm dev
+```
+
+如需单独构建论文导读 Skill 安装包（`tau.paper-reading-0.1.0.zip`）：
+
+```bash
+cd plugins/tau-skill-paper-reading
+pnpm install
+pnpm build
+```
+
+构建产物位于 `plugins/tau-skill-paper-reading/dist/`，可在软件内「插件 → ⋯ → 从 ZIP 安装…」手动导入。
+
+---
+
 <div align="center">
 
 <img src="apps/website/public/tau-icon.png" width="96" alt="Tau" />
