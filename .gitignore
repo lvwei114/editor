@@ -68,3 +68,6 @@ apps/mobile-rn/**
 output/
 test-results/
 apps/desktop/src/showcase/sections/linkGraphMapFixture.json
+
+# 本地打包输出的插件压缩包
+plugins/*.zip
