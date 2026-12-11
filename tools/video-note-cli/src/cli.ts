@@ -1,17 +1,21 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs, stripVTControlCharacters } from "node:util";
+import { discoverJobs, notesPath, runBatch, type VideoJob } from "./batch.js";
+import type { AsrConfig } from "./core/asr.js";
 import type { VideoNoteFormat } from "./core/format.js";
 import { organizeVideoNotes, transcriptCandidates } from "./core/pipeline.js";
 import type { OrganizeProgress } from "./core/types.js";
 import type { OrganizeVisionMode } from "./core/vision.js";
 
 const help = `用法：video-note organize <video> [选项]
+      video-note batch <dir> [选项]
 
-  --transcript <path>        SRT、VTT 或 Whisper JSON；默认查找视频同名字幕
-  --courseware <path>        PPTX 课件（可选）
+  --transcript <path>        organize：SRT、VTT 或 Whisper JSON；默认查找同名字幕
+  --courseware <path>        organize：PPTX 或 PDF 课件（可选）
   --vision-mode <mode>       auto | describe | transcript（默认 auto）
-  --out <path>               输出路径（默认与视频同级的 <video-stem>.notes.md）
+  --out <path>               organize：输出路径（默认 <video-stem>.notes.md）
+  --concurrency <n>          batch：最多同时处理几项（1–8，默认 2）
   --format <format>          callout | tau（默认 callout）
   --keep-drafts              将各段草稿保存在输出同级的 .drafts/ 下
   --ffmpeg-path <path>       FFmpeg 可执行文件路径或 PATH 中的命令名
@@ -39,23 +43,37 @@ function parseCommand(args: string[]) {
   }
   const { values, positionals } = parsed;
   if (values.help || !args.length) return;
-  if (positionals.length !== 2 || positionals[0] !== "organize" || !positionals[1].trim()) {
-    throw new UsageError("需要子命令 organize 和一个本地视频路径。");
+  const [subcommand, input] = positionals;
+  if (positionals.length !== 2 || (subcommand !== "organize" && subcommand !== "batch") || !input.trim()) {
+    throw new UsageError("需要 organize <video> 或 batch <dir>。");
   }
-  for (const flag of ["transcript", "courseware", "out", "ffmpeg-path"] as const) {
-    if (values[flag] != null && !values[flag].trim()) throw new UsageError(`--${flag} 不能为空。`);
-  }
-  const videoPath = resolve(positionals[1]);
-  return {
-    videoPath,
-    transcriptPath: values.transcript ? resolve(values.transcript) : undefined,
-    coursewarePath: values.courseware ? resolve(values.courseware) : undefined,
+  const common = {
     visionMode: choice<OrganizeVisionMode>(values["vision-mode"] ?? "auto", ["auto", "describe", "transcript"], "--vision-mode"),
     format: choice<VideoNoteFormat>(values.format ?? "callout", ["callout", "tau"], "--format"),
     ffmpegPath: values["ffmpeg-path"],
     keepDrafts: values["keep-drafts"],
-    out: resolve(values.out ?? join(dirname(videoPath), `${basename(videoPath, extname(videoPath))}.notes.md`)),
   };
+  if (common.ffmpegPath != null && !common.ffmpegPath.trim()) throw new UsageError("--ffmpeg-path 不能为空。");
+  if (subcommand === "batch") {
+    if (values.transcript != null || values.courseware != null || values.out != null) {
+      throw new UsageError("batch 自动匹配同名输入并写入同级笔记，不接受 --transcript、--courseware 或 --out。");
+    }
+    const concurrency = values.concurrency ?? "2";
+    if (!/^[1-8]$/.test(concurrency)) throw new UsageError("--concurrency 必须是 1–8 的整数。");
+    return { subcommand, directory: resolve(input), concurrency: Number(concurrency), common } as const;
+  }
+  if (values.concurrency != null) throw new UsageError("--concurrency 仅适用于 batch。");
+  for (const flag of ["transcript", "courseware", "out"] as const) {
+    if (values[flag] != null && !values[flag].trim()) throw new UsageError(`--${flag} 不能为空。`);
+  }
+  const videoPath = resolve(input);
+  const job: VideoJob = {
+    videoPath,
+    transcriptPath: values.transcript ? resolve(values.transcript) : undefined,
+    coursewarePath: values.courseware ? resolve(values.courseware) : undefined,
+    out: values.out ? resolve(values.out) : notesPath(videoPath),
+  };
+  return { subcommand, job, common } as const;
 }
 
 const cliOptions = {
@@ -64,6 +82,7 @@ const cliOptions = {
   courseware: { type: "string" },
   "vision-mode": { type: "string" },
   out: { type: "string" },
+  concurrency: { type: "string" },
   format: { type: "string" },
   "keep-drafts": { type: "boolean" },
   "ffmpeg-path": { type: "string" },
@@ -90,11 +109,20 @@ function modelConfig() {
     model: visionModel,
     input: ["image"] as const,
   } : undefined;
-  return { organizer, vision };
+  const backend = env("ASR_BACKEND");
+  const language = env("ASR_LANGUAGE");
+  let asr: AsrConfig | undefined;
+  if (backend === "openai") {
+    asr = { backend, baseUrl: env("ASR_BASE_URL") ?? "", model: env("ASR_MODEL"), apiKey: env("ASR_API_KEY"), language };
+  } else if (backend === "whisper-cli") {
+    asr = { backend, binary: env("ASR_WHISPER_PATH"), modelPath: env("ASR_WHISPER_MODEL_PATH") ?? "", language };
+  } else if (backend) {
+    throw new UsageError("ASR_BACKEND 只接受 openai / whisper-cli，也可以留空关闭自动转录。");
+  }
+  return { organizer, vision, asr };
 }
 
-function assertSeparateOutput(command: NonNullable<ReturnType<typeof parseCommand>>) {
-  const { out, videoPath, transcriptPath, coursewarePath } = command;
+function assertSeparateOutput({ out, videoPath, transcriptPath, coursewarePath }: VideoJob) {
   const inputs = [videoPath, ...(transcriptPath ? [transcriptPath] : transcriptCandidates(videoPath))];
   if (coursewarePath) inputs.push(coursewarePath);
   if (inputs.some(input => input === out || (process.platform === "win32" && input.toLowerCase() === out.toLowerCase()))) {
@@ -117,10 +145,11 @@ async function writeOutput(out: string, markdown: string, signal: AbortSignal) {
 }
 
 function safeTerminalText(text: string): string {
+  // eslint-disable-next-line no-control-regex -- 清除残余控制字符，防止文件名或模型输出干扰终端显示。
   return stripVTControlCharacters(text).replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, "");
 }
 
-function progressReporter() {
+function progressReporter(label: string, stream: boolean) {
   let previewing = false;
   let lineEnded = true;
   function finishPreview() {
@@ -129,7 +158,7 @@ function progressReporter() {
   }
   function report(progress: OrganizeProgress) {
     if ("delta" in progress && progress.delta) {
-      if (!process.stderr.isTTY) return;
+      if (!stream || !process.stderr.isTTY) return;
       const delta = safeTerminalText(progress.delta);
       process.stderr.write(delta);
       previewing = true;
@@ -138,6 +167,7 @@ function progressReporter() {
     }
     finishPreview();
     const labels = {
+      transcribing: "音频转录",
       preparing: "读取课件",
       caching: "缓存课件索引",
       sampling: "抽取视频帧",
@@ -147,41 +177,42 @@ function progressReporter() {
     };
     const count = "done" in progress ? ` ${progress.done}/${progress.total}`
       : progress.phase === "caching" ? ` ${progress.total} 页（仅本次运行）` : "";
-    console.error(`[${labels[progress.phase]}]${count}`);
+    console.error(`${label}[${labels[progress.phase]}]${count}`);
   }
   return { report, finishPreview };
 }
 
 function diagnostic(error: unknown): string {
   let message = error instanceof Error ? error.message : "执行失败。";
-  const keys = [process.env.ORGANIZER_API_KEY, process.env.VISION_API_KEY]
+  const keys = [process.env.ORGANIZER_API_KEY, process.env.VISION_API_KEY, process.env.ASR_API_KEY]
     .flatMap(key => key?.trim() ? [key.trim()] : [])
     .sort((left, right) => right.length - left.length);
   for (const key of keys) message = message.split(key).join("[已隐藏]");
   return safeTerminalText(message);
 }
 
-export async function main(args: string[]): Promise<number> {
-  const controller = new AbortController();
-  const { signal } = controller;
-  const cancel = () => controller.abort();
-  const { report, finishPreview } = progressReporter();
+type Command = NonNullable<ReturnType<typeof parseCommand>>;
+
+async function runJob(
+  job: VideoJob,
+  common: Command["common"],
+  models: ReturnType<typeof modelConfig>,
+  signal: AbortSignal,
+  label: string,
+) {
+  assertSeparateOutput(job);
+  const { report, finishPreview } = progressReporter(label, !label);
+  const { out, ...inputs } = job;
+  const { keepDrafts, ...options } = common;
   let draftDir: string | undefined;
-  process.on("SIGINT", cancel);
   try {
-    const command = parseCommand(args);
-    if (!command) {
-      console.log(help);
-      return 0;
-    }
-    assertSeparateOutput(command);
-    const { out, keepDrafts, ...options } = command;
     const note = await organizeVideoNotes({
+      ...inputs,
       ...options,
-      ...modelConfig(),
+      ...models,
       signal,
       onProgress: report,
-      onNotice: ({ message }) => console.error(`[提示] ${message}`),
+      onNotice: ({ message }) => console.error(`${label}[提示] ${diagnostic(new Error(message))}`),
       onDraft: keepDrafts ? async ({ index, total, markdown }) => {
         if (!draftDir) {
           const parent = join(dirname(out), ".drafts");
@@ -190,15 +221,48 @@ export async function main(args: string[]): Promise<number> {
         }
         const digits = Math.max(2, String(total).length);
         const name = `${String(index + 1).padStart(digits, "0")}.md`;
-        await writeFile(join(draftDir, name), `${markdown}\n`, { flag: "wx", mode: 0o600 });
+        await writeFile(join(draftDir, name), `${markdown}\n`, { flag: "wx", mode: 0o600, signal });
       } : undefined,
     });
     await writeOutput(out, note, signal);
+  } finally {
     finishPreview();
-    console.log(`已保存笔记：${safeTerminalText(out)}`);
-    return 0;
+    if (draftDir) console.error(`${label}已保留草稿：${safeTerminalText(draftDir)}`);
+  }
+}
+
+export async function main(args: string[]): Promise<number> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  process.on("SIGINT", cancel);
+  try {
+    const command = parseCommand(args);
+    if (!command) {
+      console.log(help);
+      return 0;
+    }
+    const models = modelConfig();
+    if (command.subcommand === "organize") {
+      await runJob(command.job, command.common, models, signal, "");
+      console.log(`已保存笔记：${safeTerminalText(command.job.out)}`);
+      return 0;
+    }
+    const jobs = await discoverJobs(command.directory, signal);
+    if (!jobs.length) throw new UsageError("目录中没有支持的视频文件。");
+    const results = await runBatch(jobs, command.concurrency, signal, job => {
+      const label = `[${safeTerminalText(basename(job.videoPath))}] `;
+      return runJob(job, command.common, models, signal, label);
+    });
+    const success = results.filter(result => result.ok).length;
+    console.log(`批处理完成：成功 ${success}，失败 ${results.length - success}。`);
+    for (const result of results) {
+      const file = safeTerminalText(basename(result.job.videoPath));
+      if (result.ok) console.log(`成功  ${file} → ${safeTerminalText(result.job.out)}`);
+      else console.error(`失败  ${file}：${diagnostic(result.error)}`);
+    }
+    return success === results.length ? 0 : 1;
   } catch (error) {
-    finishPreview();
     if (signal.aborted) {
       console.error("操作已取消。");
       return 130;
@@ -206,7 +270,6 @@ export async function main(args: string[]): Promise<number> {
     console.error(`${diagnostic(error)}${error instanceof UsageError ? " 请运行 video-note --help。" : ""}`);
     return error instanceof UsageError ? 2 : 1;
   } finally {
-    if (draftDir) console.error(`已保留草稿：${safeTerminalText(draftDir)}`);
     process.off("SIGINT", cancel);
   }
 }

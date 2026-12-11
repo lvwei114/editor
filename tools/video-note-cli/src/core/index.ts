@@ -6,3 +6,4 @@ export * from "./format.js";
 export * from "./llm.js";
 export * from "./pipeline.js";
 export { transcriptChunks, visualTranscriptWindows } from "./transcript-chunks.js";
+export { createTranscriber, type AsrConfig } from "./asr.js";
