@@ -1,0 +1,32 @@
+{
+  "name": "video-note-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "video-note-mcp": "bin/video-note-mcp.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@embedpdf/engine": "3.5.0",
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "adm-zip": "0.5.18",
+    "cheerio": "1.2.0",
+    "sharp": "0.34.5",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/node": "^22.0.0",
+    "typescript": "7.0.2",
+    "vitest": "3.2.7"
+  }
+}
