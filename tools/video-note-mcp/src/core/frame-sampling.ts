@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { alignVideoFrames, capVideoFrames, frameGrid, retainSlideAnchors } from "./frame-selection.js";
-import { runFfmpeg } from "./media-process.js";
+import { MediaNoStreamsError, runFfmpeg } from "./media-process.js";
 import type { SampledVideoFrame, VideoFrameWindow } from "./types.js";
 
 const intervalSeconds = 15;
@@ -55,7 +55,7 @@ export async function sampleVideoFrames(
       );
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof Error && /does not contain any stream/i.test(error.message)) return windows.map(() => []);
+      if (error instanceof MediaNoStreamsError) return windows.map(() => []);
       throw error;
     }
     const frames: { atMs: number; path: string; grid: Uint8Array }[] = [];

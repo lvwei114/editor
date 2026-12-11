@@ -14,6 +14,12 @@ function redactDiagnostic(stderr: string): string {
     .slice(0, 500);
 }
 
+export class MediaNoStreamsError extends Error {
+  constructor() {
+    super("媒体输出没有可用的流。");
+  }
+}
+
 export function isMediaLaunchFailure(error: unknown): error is Error & { code: "ENOENT" | "EACCES" | "EPERM" } {
   return error instanceof Error && "code" in error &&
     (error.code === "ENOENT" || error.code === "EACCES" || error.code === "EPERM");
@@ -48,8 +54,11 @@ export function runMediaProcess(binary: string, args: string[], cwd: string, sig
       signal.removeEventListener("abort", cancel);
       if (signal.aborted) reject(signal.reason);
       else if (failure) reject(failure);
-      else if (code !== 0) reject(new Error(redactDiagnostic(log) || `媒体进程退出：${code ?? "信号终止"}`));
-      else resolve();
+      else if (code !== 0) {
+        // FFmpeg 的输出器前缀包含斜杠，路径脱敏会遮掉同一行的无流标记。
+        const noStreams = /^(?:\[out#\d+\/[^\]\r\n]+\][ \t]*)?Output file does not contain any stream[ \t]*\r?$/im.test(log);
+        reject(noStreams ? new MediaNoStreamsError() : new Error(redactDiagnostic(log) || `媒体进程退出：${code ?? "信号终止"}`));
+      } else resolve();
     });
     if (signal.aborted) cancel();
   });
