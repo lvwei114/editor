@@ -1,150 +1,45 @@
-> [!NOTE]
-> 本仓库为 [LastKnightCoder/editor](https://github.com/LastKnightCoder/editor)（基线 `v0.75.1`）的个人二次开发 Fork，主力开发分支为 [`custom-tau-0.75`](https://github.com/lvwei114/editor/tree/custom-tau-0.75)。
->
-> - **面向用途**：个人科研与音视频学习工作台（本地自用构建，**已禁用上游自动更新检查**）。
-> - **问题反馈**：定制功能相关问题请提交至[本仓库 Issue](https://github.com/lvwei114/editor/issues)，**请勿**将本分支问题提交给原作者上游仓库。
+把本地视频、音频和课件整理成中文 Markdown 笔记的 MCP Server，配一份指导宿主 Agent 的 Skill。Server 只做本地媒体与文档处理，不调用云端模型、不需要 API Key。
 
-## 本 Fork 定制增强（`custom-tau-0.75`）
+## 拿到就能用
 
-相比上游 `v0.75.1`，本分支主要新增与调整了以下能力：
+1. 下载并解压 `video-note-mcp-0.1.0.zip`
+2. 对你的 AI 助手说：**「按 INSTALL.md 帮我装好这个 MCP 工具」**
 
-1. **构建与界面基线**：迁移桌面端定制构建配置、禁用上游更新器，支持顶栏窄屏折叠。
-2. **本地离线词典与生词本**：集成 ECDICT 与生命科学词表，支持 PDF 划词离线查词与生词沉淀（第三方词表与读取库许可见 [apps/desktop/build/licenses/](apps/desktop/build/licenses/local-dictionary.txt)）。
-3. **文献阅读模式与论文导读 Skill**：新增文献阅读模式与独立阅读笔记，配套插件 [tau-skill-paper-reading](plugins/tau-skill-paper-reading/README.md)（两档深度、七站式渐进论文导读，[MIT License](plugins/tau-skill-paper-reading/LICENSE)）。
-4. **音视频与课件整理增强**：支持音视频一键整理笔记、FFmpeg 双路由视觉抽帧、笔记整理与图片理解模型拆分，以及 PPTX 课件解析。
-5. **Notebook 资料并排与导出增强**：支持资料并排分栏查看与笔记导出增强。
+`dist/` 已预构建，无需自行 build。`INSTALL.md` 是写给 Agent 读的安装引导，它会自己探测路径、备份并合并宿主配置、安装 Skill，最后调用 `check_environment` 验证。
 
-### 定制分支运行与插件构建
+## 七个工具
 
-克隆并切换到本分支后，按下方[从源码运行](#从源码运行)安装依赖并启动即可：
+| 工具 | 作用 |
+| --- | --- |
+| `check_environment` | 探测 FFmpeg / whisper-cli / 模型，返回可用能力与安装提示 |
+| `parse_transcript` | 解析 SRT / WebVTT / Whisper JSON，毫秒时间戳 |
+| `plan_chunks` | 按文字或视觉模式分窗 |
+| `sample_video_frames` | 抽关键帧，同时返回纯文本时间提示 |
+| `extract_courseware` | 读 PPTX / PDF 文字页，扫描版明确标注 |
+| `transcribe_audio` | 本地 whisper-cli 转录，音频不出本机 |
+| `format_notes` | Tau 提示块 ↔ GitHub / Obsidian Callout |
 
-```bash
-git checkout custom-tau-0.75
-pnpm install
-pnpm dev
-```
+## 依赖是可选的
 
-如需单独构建论文导读 Skill 安装包（`tau.paper-reading-0.1.0.zip`）：
+**有现成字幕就能用**，不需要 FFmpeg、Whisper 或多模态模型。
 
-```bash
-cd plugins/tau-skill-paper-reading
-pnpm install
-pnpm build
-```
+- 抽帧需要 FFmpeg
+- 无字幕自动转录还需要 whisper-cli 与 ggml 模型
+- 宿主不支持看图时，用 `framesText` 定位时间，或跳过抽帧
 
-构建产物位于 `plugins/tau-skill-paper-reading/dist/`，可在软件内「插件 → ⋯ → 从 ZIP 安装…」手动导入。
+模型下载请先选档位（Tiny 75 MB / Base 150 MB / Small 500 MB / Medium 1.5 GB / Large-v3 3 GB），Base 是通用起点。
 
----
+## 环境要求
 
-<div align="center">
+Node.js >= 22.12（建议 22 LTS）。解压后需执行 `npm install --prod` 安装运行依赖——`sharp` 的平台原生二进制与 `@embedpdf/engine` 的 WASM 无法打成单文件。
 
-<img src="apps/website/public/tau-icon.png" width="96" alt="Tau" />
+## 已知限制
 
-# Tau
+- 仅在 Windows 验证；macOS / Linux 未复测
+- 未用真实 Whisper 权重做端到端转录验证
+- 扫描版 PDF 不做 OCR，会明确提示跳过
+- Cheerio 依赖链有 4 项中危告警（`npm audit`），未强制降级
 
-**让想法，长成体系。**
+## 许可
 
-本地优先的个人知识工作台：写作、白板、数据库、知识地图与 AI，都在一个软件里。
-
-[官网](https://taunote.app) · [下载](https://taunote.app/#download) · [使用文档](https://taunote.app/docs/) · [插件中心](https://plugins.taunote.app) · [反馈问题](https://github.com/LastKnightCoder/editor/issues)
-
-![Tau](.github/assets/cover.jpg)
-
-</div>
-
-## Tau 是什么
-
-Tau 适合想把读到的、想到的东西攒成自己的知识，并且每天用它安排事情的人。读书划线、写卡片和文章、做闪卡复习、管待办和日程，内容之间可以互相引用。
-
-- **免费，不用注册**：下载就能用。
-- **数据在你手里**：资料库保存在自己的电脑上，没有网络也能写作和复习，随时导出 Markdown。
-- **所见即所得**：熟悉的 Markdown 语法，敲下去就是排好的样子，不分编辑和预览。
-- **全平台**：macOS（Apple 芯片 / Intel）、Windows、Android。
-
-## 功能
-
-### 写作
-
-所见即所得的编辑器：敲 `## ` 是标题、`> ` 是引用、`**` 是加粗，当场成型。斜杠菜单里有表格、代码块、公式、待办、图片、音视频等十几种块。写短的用卡片，写长的用文章，成体系的放进项目。电脑上已有的 Markdown 文件也能直接打开编辑，不必导入。
-
-### 白板
-
-思维导图、形状、箭头、画框随手摆，支持手绘风格和多套配色，还能把文章卡片嵌进来。排好之后，按画框顺序直接演示。
-
-### 数据库
-
-一份数据，表格、看板、画廊、日历四种视图随时切换，适合书单、项目进度这类结构化内容。
-
-### 知识闭环
-
-一个想法从收进来到分享出去，都能在 Tau 里完成：
-
-1. **输入**：在 PDF、网页、视频字幕上划线，Tau 记下出处。
-2. **消化**：把资料放进 Notebook，读不懂就问 AI。
-3. **输出**：用自己的话写成卡片，再展开成文章。
-4. **复习**：做成闪卡，按遗忘规律安排复习。
-5. **总览**：在知识地图上看清内容怎样连在一起；漫步把旧内容重新翻出来。
-6. **分享**：勾选内容，一键发布成静态网站，或邀请别人实时协作编辑。
-
-### 知识地图
-
-敲 `[[` 就能连上写过的任何一条内容。所有笔记自动聚成主题，看得见谁连着谁，还能回放这张图是怎么一点点长出来的。
-
-### AI
-
-连接你自己的模型服务后，AI 认识你写过的一切：
-
-- **小管家**：说一句话，它替你查资料、改写、安排待办。
-- **洞见**：对照你的笔记查漏补缺，指出哪张卡片和哪篇旧文章相呼应、哪里矛盾。
-- **创作模式**：写文章时不从一张白纸开始。
-- **Skill 与 MCP**：把常用做法存成 Skill，或接入 MCP 服务器，让 AI 用上 Tau 之外的工具。
-
-### 写作之外
-
-番茄专注、待办、日程、日记，最后都汇进「今日」：今天的待办、日程、到期的闪卡和刚写过的内容都在这一页。
-
-### 插件
-
-在插件中心挑一个插件一键安装，比如同步微信读书的书架、划线与想法。插件可以添加页面、编辑器块、白板元素和同步存储。想自己写插件，见 [插件开发](docs/guides/plugin-development.md)。
-
-## 下载
-
-到 [官网下载区](https://taunote.app/#download) 选择你的系统。安装步骤和常见问题见 [下载与安装](https://taunote.app/docs/install/)。
-
-Tau 的数据都放在个人目录下的 `.editor` 文件夹里（macOS 为 `~/.editor`，Windows 为 `C:\Users\你的用户名\.editor`）。备份与迁移见 [数据与备份](https://taunote.app/docs/data/)。
-
-## 从源码运行
-
-需要 Node.js（20.19+ 的 20.x，或 22.12+）和 [pnpm](https://pnpm.io/)。
-
-```bash
-pnpm install
-pnpm dev
-```
-
-打包桌面安装包：
-
-```bash
-pnpm build
-```
-
-仓库使用 pnpm workspace：
-
-| 目录        | 内容                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `apps/`     | 各个应用：桌面端 `desktop`（Electron + React）、手机端 `mobile`（Tauri）、浏览器插件、官网、协作服务等 |
-| `packages/` | 共享包：编辑器、白板、数据库 Schema、AI、主题、UI 组件等                                               |
-| `plugins/`  | 官方插件                                                                                               |
-| `docs/`     | 开发文档：架构、裁决规则与操作指南，入口见 [docs/README.md](docs/README.md)                            |
-
-参与开发前，建议先读 [AGENTS.md](AGENTS.md) 里的协作约定和 [代码风格规范](docs/guides/dev-code-style.md)。
-
-## 许可证
-
-Tau 的源码公开，按 [PolyForm Noncommercial 1.0.0](LICENSE) 授权：个人学习、研究，以及学校、公益组织等非商业用途，可以免费使用、修改和分发；用于商业用途需要另外取得授权，请通过 [GitHub Issue](https://github.com/LastKnightCoder/editor/issues) 联系。
-
-插件开发包（`packages/plugins`、`packages/ui`，在 npm 上发布为 `@xiongtao.xt/tau-plugins`、`@xiongtao.xt/tau-ui`）按 MIT 授权，开发插件（包括收费插件）不受非商业条款限制。`plugins/` 下的官方插件是独立仓库，许可以各自仓库的 LICENSE 为准。
-
-## 反馈
-
-遇到问题、觉得哪里别扭，或者希望 Tau 能做什么，欢迎在软件内反馈，或提交 [GitHub Issue](https://github.com/LastKnightCoder/editor/issues)。
+PolyForm Noncommercial 1.0.0 — **仅限非商业用途**。核心算法与 Skill 为 LvWei 原创；`media-process.ts` 的部分子进程处理改编自 [LastKnightCoder/editor](https://github.com/LastKnightCoder/editor)，已保留其 Required Notice。
