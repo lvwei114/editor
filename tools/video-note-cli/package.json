@@ -1,0 +1,28 @@
+{
+  "name": "video-note-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "video-note": "bin/video-note.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "adm-zip": "0.5.18",
+    "cheerio": "1.2.0",
+    "sharp": "0.34.5"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/node": "^22.0.0",
+    "typescript": "7.0.2",
+    "vitest": "3.2.7"
+  }
+}
