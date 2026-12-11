@@ -1,21 +1,20 @@
-# 视频笔记 MCP Server
+﻿# 视频笔记 MCP Server
 
 适用于支持本地 stdio MCP Server 和 Agent Skill 的宿主。MCP 工具负责解析字幕和课件、抽帧、本地转录及格式化；[视频笔记 Skill](skills/video-notes/SKILL.md) 指导宿主 Agent 用这些材料撰写中文笔记。Server 不调用云端模型、不需要 API Key，也不会自动安装程序或下载模型。
 
-## 首次使用
+## 快速上手（下载 ZIP）
 
-1. **安装与构建。** 需要 Node.js 22.12 或更新版本，建议使用 Node 22 LTS 的最新补丁版。在 `tools/video-note-mcp` 中执行：
+**想让 AI 助手自动配置？把 [INSTALL.md](INSTALL.md) 交给它，对它说：「按这份说明帮我装好这个 MCP 工具。」** 它会探测环境，征询配置权限，再从宿主验收。
 
-   ```sh
-   pnpm install
-   pnpm build
-   ```
+1. **解压并安装依赖。** 需要 Node.js 22.12 或更新版本。在解压得到的 `video-note-mcp/` 目录运行 `npm install --prod`（等效：`npm install --omit=dev`）。ZIP 已包含预构建的 `dist/`，**不用 build**。
+2. **注册工具和 Skill。** 将 Node 和 `bin/video-note-mcp.mjs` 的实际绝对路径分别作为宿主的 `command` 和 `args`，然后按宿主规则安装 `skills/video-notes/`（保留 `references/`）。配置、备份和常见宿主入口见 [安装引导](INSTALL.md)。FFmpeg 和 Whisper 可按需补装，不影响已有字幕的基础用法。
+3. **开始整理。** 重载宿主后，让 Agent 调用 `check_environment`，再使用 `video-notes`。提供本地视频、现成字幕和可选课件的绝对路径，Agent 会按 Skill 整理成以中文为主的 Markdown 笔记。
 
-   `bin/video-note-mcp.mjs` 依赖 `dist/` 中的构建产物，首次使用前必须完成构建。
-2. **注册 MCP Server。** 将 `node` 和 `bin/video-note-mcp.mjs` 的绝对路径分别填入宿主的 `command`、`args`；参见[宿主配置示例](skills/video-notes/references/environment-setup.md#宿主的-mcp-配置)，可按需添加 FFmpeg 与 Whisper 路径。宿主找不到 `node` 时使用其绝对路径。
-3. **注册 Skill。** 按宿主规则加载整个 `skills/video-notes/` 目录（包括 `references/`）。例如支持项目级 `.claude/skills/` 的宿主，可把目录复制为 `.claude/skills/video-notes/`；这不代替 MCP 注册。重载后，选择 `video-notes` 或请 Agent 把本地视频整理成中文笔记。给出视频、现成字幕和可选课件的绝对路径。Skill 的首个工具调用应是 `check_environment`。
+## 从源码运行或打包
 
-分发时不要只复制 `bin` 入口或尝试把运行时打成单个 JS 文件：`sharp` 的平台原生二进制及 `@embedpdf/engine` 的 WASM 是运行时资产，不能随本方案打成单文件。应保留独立子包的目录结构、构建产物和适用于目标平台的依赖。
+在 `tools/video-note-mcp` 执行 `pnpm install`。从源码运行前执行 `pnpm build`；要生成分发 ZIP，改用 `node build.mjs`，它会重新构建并写入 `dist-package/video-note-mcp-<version>.zip`。
+
+这是 **ZIP 分发**，包保留 `private: true`，不发布到 npm Registry。ZIP 不含 `node_modules`：`sharp` 的平台原生二进制和 `@embedpdf/engine` 的 WASM 是运行时资产，本包不是单文件 JS；接收方应在目标机器安装运行依赖。许可与上游署名见 [LICENSE](LICENSE)。
 
 ## 可用工具
 

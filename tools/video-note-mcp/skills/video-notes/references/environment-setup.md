@@ -1,4 +1,4 @@
-# 环境配置与故障排查
+﻿# 环境配置与故障排查
 
 先调用 `check_environment({})`。只为需要的能力安装依赖：抽帧需要 FFmpeg，本地转录同时需要 FFmpeg、`whisper-cli` 和兼容的模型文件。已有字幕时可不安装媒体依赖，直接解析字幕和课件。
 
@@ -27,7 +27,7 @@
 
 ## 宿主的 MCP 配置
 
-首次使用先在 MCP Server 子包 `tools/video-note-mcp` 目录执行 `pnpm install` 和 `pnpm build`。将以下条目加入宿主的本地 stdio MCP 配置。路径是 Windows 示例，请换成本机真实的绝对路径；`command` 可执行文件若不在宿主 `PATH`，也用绝对路径。按需填写 `env`，没有对应程序或模型就省略该项；不要照抄虚构路径。
+分发 ZIP 已预构建，解压后只需安装运行依赖；若直接从源码使用，则在 `tools/video-note-mcp` 中执行 `pnpm install` 和 `pnpm build`。将以下条目加入宿主的本地 stdio MCP 配置。路径是 Windows 示例，请换成本机真实的绝对路径；`command` 可执行文件若不在宿主 `PATH`，也用绝对路径。按需填写 `env`，没有对应程序或模型就省略该项；不要照抄虚构路径。
 
 ```json
 {

@@ -17,10 +17,10 @@
   },
   "dependencies": {
     "@embedpdf/engine": "3.5.0",
-    "@modelcontextprotocol/sdk": "1.30.0",
-    "adm-zip": "0.5.18",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "adm-zip": "0.6.1",
     "cheerio": "1.2.0",
-    "sharp": "0.34.5",
+    "sharp": "0.35.6",
     "zod": "^4.2.1"
   },
   "devDependencies": {
@@ -28,5 +28,14 @@
     "@types/node": "^22.0.0",
     "typescript": "7.0.2",
     "vitest": "3.2.7"
-  }
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "files": [
+    "dist/",
+    "bin/video-note-mcp.mjs",
+    "skills/video-notes/",
+    "LICENSE",
+    "README.md",
+    "INSTALL.md"
+  ]
 }
