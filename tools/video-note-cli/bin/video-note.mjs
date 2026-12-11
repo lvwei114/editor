@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 
-const args = process.argv.slice(2);
-if (args.length === 0 || (args.length === 1 && ["--help", "-h"].includes(args[0]))) {
-  console.log("video-note：核心模块已就绪，笔记整理命令尚未实现。\n用法：video-note --help");
+import { existsSync } from "node:fs";
+
+const entry = new URL("../dist/cli.js", import.meta.url);
+if (!existsSync(entry)) {
+  console.error("请先在 video-note-cli 目录运行 pnpm build。");
+  process.exitCode = 1;
 } else {
-  console.error("笔记整理命令尚未实现，请运行 video-note --help。");
-  process.exitCode = 2;
+  const { main } = await import(entry.href);
+  process.exitCode = await main(process.argv.slice(2));
 }

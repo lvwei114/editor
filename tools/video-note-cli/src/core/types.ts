@@ -22,6 +22,7 @@ export interface ModelEndpointConfig {
 }
 
 export type OrganizeProgress =
-  | { phase: "sampling" }
-  | { phase: "extracting" | "analyzing"; done: number; total: number }
-  | { phase: "writing" | "merging" | "preparing"; preview?: string };
+  | { phase: "preparing" | "sampling" }
+  | { phase: "caching"; total: number }
+  | { phase: "analyzing" | "writing"; done: number; total: number; delta?: string }
+  | { phase: "merging"; delta?: string };

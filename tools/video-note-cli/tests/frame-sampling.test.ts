@@ -78,6 +78,7 @@ it("相对输入路径不受子进程 cwd 影响，且临时文件清理后仍�
 it.each([
   ["./explicit ffmpeg.exe", "./env ffmpeg.exe", path.resolve("explicit ffmpeg.exe")],
   [undefined, "./env ffmpeg.exe", path.resolve("env ffmpeg.exe")],
+  [undefined, "ffmpeg", "ffmpeg"],
   [undefined, undefined, "ffmpeg"],
 ])("按显式路径 %s、环境变量 %s、PATH 的顺序选用 FFmpeg", async (ffmpegPath, env, selected) => {
   vi.stubEnv("FFMPEG_PATH", env);

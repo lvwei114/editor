@@ -56,7 +56,9 @@ export async function sampleVideoFrames(
 ): Promise<SampledVideoFrame[][]> {
   signal.throwIfAborted();
   const configuredPath = options.ffmpegPath?.trim() || process.env.FFMPEG_PATH?.trim();
-  const binary = configuredPath ? path.resolve(configuredPath) : "ffmpeg";
+  const binary = configuredPath && /[\\/]/.test(configuredPath)
+    ? path.resolve(configuredPath)
+    : configuredPath || "ffmpeg";
   const inputPath = path.resolve(localPath);
   const directory = await mkdtemp(path.join(os.tmpdir(), "video-note-frames-"));
   try {

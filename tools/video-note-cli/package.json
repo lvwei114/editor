@@ -11,6 +11,7 @@
   },
   "packageManager": "pnpm@11.9.0",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
